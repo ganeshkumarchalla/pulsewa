@@ -12,8 +12,9 @@ import {
   upsertWaSession,
 } from "@/lib/supabase-wa";
 import {
+  assertSameOrigin,
+  checkRateLimit,
   getAuthenticatedAccountId,
-  INACTIVITY_EXPIRY_MS,
   normalizeWhatsAppDigits,
 } from "@/lib/wa-helpers";
 import {
@@ -106,6 +107,18 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!assertSameOrigin(request)) {
+      return NextResponse.json({ ok: false, error: "Forbidden origin." }, { status: 403 });
+    }
+    const clientIp =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    if (!checkRateLimit(`session:${clientIp}`, 15, 60_000)) {
+      return NextResponse.json(
+        { ok: false, error: "Too many connection attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
     const body = (await request.json()) as {
       phoneNumber?: string;
       displayName?: string;
@@ -148,10 +161,8 @@ export async function POST(request: Request) {
       body.displayName?.trim() ||
       (reusedAccountId ? savedByPhone?.display_name : undefined) ||
       rawPhone;
-    const phoneNumberId =
-      process.env.META_WHATSAPP_PHONE_NUMBER_ID || normalized;
-    const platformToken =
-      process.env.META_WHATSAPP_ACCESS_TOKEN || `mobile_${normalized}`;
+    const phoneNumberId = normalized;
+    const platformToken = `mobile_${normalized}`;
     const expiresAt = new Date(
       Date.now() + 5 * 24 * 60 * 60 * 1000
     ).toISOString();

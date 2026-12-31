@@ -6,8 +6,10 @@ import {
   upsertWaAutomation,
 } from "@/lib/supabase-wa";
 import {
+  assertSameOrigin,
   buildEffectiveTargets,
   getAuthenticatedAccountId,
+  MAX_MESSAGE_CHARS,
   sanitizeAttachmentUrl,
   summarizeTargets,
 } from "@/lib/wa-helpers";
@@ -26,6 +28,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (!assertSameOrigin(request)) {
+      return NextResponse.json({ ok: false, error: "Forbidden origin." }, { status: 403 });
+    }
+
     const accountId = await getAuthenticatedAccountId();
     if (!accountId) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -38,7 +44,7 @@ export async function POST(request: Request) {
       body.recipientName
     );
     const { recipientPhone, recipientName } = summarizeTargets(targets);
-    const messageText = body.messageText?.trim() || "";
+    const messageText = (body.messageText?.trim() || "").slice(0, MAX_MESSAGE_CHARS);
     const scheduleTime =
       body.scheduleTime && TIME_RE.test(body.scheduleTime)
         ? body.scheduleTime
@@ -104,6 +110,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (!assertSameOrigin(request)) {
+    return NextResponse.json({ ok: false, error: "Forbidden origin." }, { status: 403 });
+  }
   const accountId = await getAuthenticatedAccountId();
   if (!accountId) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });

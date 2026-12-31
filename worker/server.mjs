@@ -20,7 +20,26 @@ const AUTH_ROOT = path.resolve(process.env.WA_AUTH_DIR || "./wa-auth");
 fs.mkdirSync(AUTH_ROOT, { recursive: true });
 
 const app = express();
-app.use(express.json({ limit: "2mb" }));
+app.disable("x-powered-by");
+app.use(express.json({ limit: "256kb" }));
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+const VALID_ACCOUNT_ID_RE = /^wa_[a-zA-Z0-9_-]{8,48}$/;
+
+function resolveSafeAccountDir(accountId) {
+  if (typeof accountId !== "string" || !VALID_ACCOUNT_ID_RE.test(accountId)) {
+    return null;
+  }
+  const resolved = path.resolve(AUTH_ROOT, accountId);
+  if (!resolved.startsWith(`${AUTH_ROOT}${path.sep}`)) {
+    return null;
+  }
+  return resolved;
+}
 
 const logger = pino({ level: "warn" });
 const sessions = new Map();
@@ -131,7 +150,10 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     return existing;
   }
 
-  const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+  const dir = resolveSafeAccountDir(accountId);
+  if (!dir) {
+    throw new Error("Invalid accountId");
+  }
   fs.mkdirSync(dir, { recursive: true });
 
   const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -516,7 +538,9 @@ app.get("/health", (_req, res) => res.json({ ok: true }));
 
 app.post("/sessions/connect", requireAuth, async (req, res) => {
   const { accountId, phoneNumber } = req.body || {};
-  if (!accountId) return res.status(400).json({ ok: false, error: "accountId required" });
+  if (!resolveSafeAccountDir(accountId)) {
+    return res.status(400).json({ ok: false, error: "Invalid accountId" });
+  }
   const entry = await startBaileysSession(accountId, phoneNumber);
   const deadline = Date.now() + 2500;
   while (
@@ -541,9 +565,12 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
 
 app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
   const { accountId } = req.params;
+  const dir = resolveSafeAccountDir(accountId);
+  if (!dir) {
+    return res.status(400).json({ ok: false, error: "Invalid accountId" });
+  }
   let entry = sessions.get(accountId);
   if (!entry) {
-    const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
     if (fs.existsSync(dir)) {
       entry = await startBaileysSession(accountId);
     }
@@ -579,9 +606,12 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
 
 app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
   const { accountId } = req.params;
+  const dir = resolveSafeAccountDir(accountId);
+  if (!dir) {
+    return res.status(400).json({ ok: false, error: "Invalid accountId" });
+  }
   let entry = sessions.get(accountId);
   if (!entry) {
-    const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
     if (fs.existsSync(dir)) {
       entry = await startBaileysSession(accountId);
     }
@@ -617,12 +647,15 @@ app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
 
 app.post("/sessions/:accountId/disconnect", requireAuth, async (req, res) => {
   const { accountId } = req.params;
+  const dir = resolveSafeAccountDir(accountId);
+  if (!dir) {
+    return res.status(400).json({ ok: false, error: "Invalid accountId" });
+  }
   const entry = sessions.get(accountId);
   if (entry?.sock) {
     await entry.sock.logout().catch(() => null);
   }
   sessions.delete(accountId);
-  const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
   fs.rmSync(dir, { recursive: true, force: true });
   await syncAuthStatusToSupabase(accountId, { status: "disconnected", groups: [] });
   res.json({ ok: true });

@@ -1,7 +1,6 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { verifySessionCookie } from "@/lib/supabase-wa";
-import { normalizePhone } from "@/lib/whatsapp-cloud";
 import { WhatsAppTarget } from "@/types/whatsapp";
 
 const SUPABASE_URL = (
@@ -20,6 +19,46 @@ const VALID_GROUP_JID_RE = /^\d{10,25}(-\d+)?@g\.us$/;
 const VALID_USER_JID_RE = /^(\d{8,15})@s\.whatsapp\.net$/;
 
 export const INACTIVITY_EXPIRY_MS = 5 * 24 * 60 * 60 * 1000;
+export const MAX_MESSAGE_CHARS = 4096;
+export const MAX_TARGETS_PER_SEND = 50;
+
+const rateLimitStore = new Map<string, number[]>();
+
+export function checkRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): boolean {
+  const now = Date.now();
+  const timestamps = (rateLimitStore.get(key) || []).filter(
+    (t) => now - t < windowMs
+  );
+  if (timestamps.length >= maxRequests) {
+    rateLimitStore.set(key, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  rateLimitStore.set(key, timestamps);
+  return true;
+}
+
+export function assertSameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true; // Non-browser / same-origin fetch without Origin header
+  const host =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (!host) return false;
+  try {
+    const parsedOrigin = new URL(origin);
+    return parsedOrigin.host === host;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizePhone(raw: string): string {
+  return raw.replace(/[^\d]/g, "");
+}
 
 export function normalizeWhatsAppDigits(raw: string): string {
   const trimmed = raw.trim();
@@ -70,6 +109,7 @@ export function sanitizeTargets(raw: unknown): WhatsAppTarget[] {
   const seen = new Set<string>();
 
   for (const item of raw) {
+    if (valid.length >= MAX_TARGETS_PER_SEND) break;
     if (!item || typeof item !== "object") continue;
     const t = item as Partial<WhatsAppTarget>;
     if (typeof t.jid !== "string") continue;
@@ -92,9 +132,12 @@ export function sanitizeTargets(raw: unknown): WhatsAppTarget[] {
     seen.add(jid);
 
     valid.push({
-      id: typeof t.id === "string" && t.id ? t.id : `${type}_${jid}`,
+      id: typeof t.id === "string" && t.id ? t.id.slice(0, 80) : `${type}_${jid}`,
       type,
-      name: typeof t.name === "string" && t.name.trim() ? t.name.trim() : jid,
+      name:
+        typeof t.name === "string" && t.name.trim()
+          ? t.name.trim().slice(0, 120)
+          : jid,
       jid,
     });
   }
@@ -115,7 +158,10 @@ export function buildEffectiveTargets(
       {
         id: `num_${digits}`,
         type: "number",
-        name: recipientName?.trim() || recipientPhone?.trim() || `+${digits}`,
+        name: (recipientName?.trim() || recipientPhone?.trim() || `+${digits}`).slice(
+          0,
+          120
+        ),
         jid: `${digits}@s.whatsapp.net`,
       },
     ];
@@ -130,7 +176,7 @@ export function summarizeTargets(targets: WhatsAppTarget[]): {
   if (targets.length === 0) {
     return { recipientPhone: "", recipientName: "" };
   }
-  const recipientPhone = targets.map((t) => t.name).join(", ");
+  const recipientPhone = targets.map((t) => t.name).join(", ").slice(0, 240);
   const recipientName =
     targets.length > 1
       ? `${targets[0].name} +${targets.length - 1} more`

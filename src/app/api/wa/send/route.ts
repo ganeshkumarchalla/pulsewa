@@ -6,27 +6,55 @@ import {
   touchWaSessionActivity,
 } from "@/lib/supabase-wa";
 import {
+  assertSameOrigin,
   buildEffectiveTargets,
+  checkRateLimit,
   getAuthenticatedAccountId,
+  MAX_MESSAGE_CHARS,
   sanitizeAttachmentUrl,
   summarizeTargets,
 } from "@/lib/wa-helpers";
 import { isWorkerConfigured, sendViaWorker } from "@/lib/wa-worker-client";
-import { sendWhatsAppMessage } from "@/lib/whatsapp-cloud";
 import { WhatsAppTarget } from "@/types/whatsapp";
 
 export async function POST(request: Request) {
   try {
+    if (!assertSameOrigin(request)) {
+      return NextResponse.json({ ok: false, error: "Forbidden origin." }, { status: 403 });
+    }
+
     const accountId = await getAuthenticatedAccountId();
     if (!accountId) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
+    if (!checkRateLimit(`send:${accountId}`, 30, 60_000)) {
+      return NextResponse.json(
+        { ok: false, error: "Rate limit exceeded. Please wait a moment." },
+        { status: 429 }
+      );
+    }
+
     const dbSession = await getWaSession(accountId);
-    if (!dbSession || !dbSession.accessToken || dbSession.revoked_at) {
+    if (!dbSession || dbSession.revoked_at) {
       return NextResponse.json(
         { ok: false, error: "WhatsApp session expired. Please reconnect." },
         { status: 401 }
+      );
+    }
+
+    const expiresMs = new Date(dbSession.expires_at).getTime();
+    if (!Number.isNaN(expiresMs) && Date.now() > expiresMs) {
+      return NextResponse.json(
+        { ok: false, error: "Session expired after 5 days of inactivity. Please reconnect." },
+        { status: 401 }
+      );
+    }
+
+    if (!isWorkerConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "WhatsApp worker service is not configured." },
+        { status: 503 }
       );
     }
 
@@ -41,7 +69,7 @@ export async function POST(request: Request) {
       attachmentType?: "image" | "document";
     };
 
-    const messageText = body.messageText?.trim() || "";
+    const messageText = (body.messageText?.trim() || "").slice(0, MAX_MESSAGE_CHARS);
     const effectiveTargets = buildEffectiveTargets(
       body.targets,
       body.recipientPhone,
@@ -61,75 +89,12 @@ export async function POST(request: Request) {
     const safeAttachmentUrl = sanitizeAttachmentUrl(body.attachmentUrl);
     const { recipientPhone, recipientName } = summarizeTargets(effectiveTargets);
 
-    if (isWorkerConfigured()) {
-      const workerRes = await sendViaWorker({
-        accountId,
-        targets: effectiveTargets,
-        messageText,
-        attachmentUrl: safeAttachmentUrl,
-        attachmentName: body.attachmentName,
-        attachmentType: body.attachmentType,
-      });
-
-      const logEntry = {
-        id: `log_${crypto.randomUUID()}`,
-        accountId,
-        automationId: body.automationId,
-        recipientPhone,
-        recipientName,
-        messagePreview: messageText.slice(0, 160),
-        attachmentName: body.attachmentName,
-        status: workerRes.ok ? ("Delivered" as const) : ("Failed" as const),
-        waMessageId: workerRes.results?.find((r) => r.messageId)?.messageId,
-        sentAt: new Date().toISOString(),
-      };
-
-      await recordDeliveryLog(logEntry);
-
-      if (!workerRes.ok) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error:
-              workerRes.error ||
-              workerRes.results?.find((r) => !r.ok)?.error ||
-              "Failed to send via linked WhatsApp.",
-            log: logEntry,
-          },
-          { status: 502 }
-        );
-      }
-
-      await touchWaSessionActivity(accountId);
-      return NextResponse.json({ ok: true, log: logEntry });
-    }
-
-    const phoneNumberId =
-      process.env.META_WHATSAPP_PHONE_NUMBER_ID || dbSession.phone_number_id;
-    const accessToken =
-      process.env.META_WHATSAPP_ACCESS_TOKEN ||
-      (dbSession.accessToken && !dbSession.accessToken.startsWith("mobile_")
-        ? dbSession.accessToken
-        : "");
-
-    if (!accessToken || !phoneNumberId) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "WhatsApp Linked-Devices worker is not configured yet (WA_WORKER_URL / WA_WORKER_SECRET).",
-        },
-        { status: 503 }
-      );
-    }
-
-    const res = await sendWhatsAppMessage({
-      phoneNumberId,
-      accessToken,
-      recipientPhone: body.recipientPhone?.trim() || recipientPhone,
+    const workerRes = await sendViaWorker({
+      accountId,
+      targets: effectiveTargets,
       messageText,
       attachmentUrl: safeAttachmentUrl,
-      attachmentName: body.attachmentName,
+      attachmentName: body.attachmentName?.slice(0, 180),
       attachmentType: body.attachmentType,
     });
 
@@ -140,17 +105,24 @@ export async function POST(request: Request) {
       recipientPhone,
       recipientName,
       messagePreview: messageText.slice(0, 160),
-      attachmentName: body.attachmentName,
-      status: res.ok ? ("Delivered" as const) : ("Failed" as const),
-      waMessageId: res.waMessageId,
+      attachmentName: body.attachmentName?.slice(0, 180),
+      status: workerRes.ok ? ("Delivered" as const) : ("Failed" as const),
+      waMessageId: workerRes.results?.find((r) => r.messageId)?.messageId,
       sentAt: new Date().toISOString(),
     };
 
     await recordDeliveryLog(logEntry);
 
-    if (!res.ok) {
+    if (!workerRes.ok) {
       return NextResponse.json(
-        { ok: false, error: res.error || "Failed to send message.", log: logEntry },
+        {
+          ok: false,
+          error:
+            workerRes.error ||
+            workerRes.results?.find((r) => !r.ok)?.error ||
+            "Failed to send via linked WhatsApp.",
+          log: logEntry,
+        },
         { status: 502 }
       );
     }

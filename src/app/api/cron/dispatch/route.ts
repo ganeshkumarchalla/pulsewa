@@ -12,7 +12,6 @@ import {
   sanitizeAttachmentUrl,
   timingSafeBearerMatch,
 } from "@/lib/wa-helpers";
-import { sendWhatsAppMessage } from "@/lib/whatsapp-cloud";
 import { isWorkerConfigured, sendViaWorker } from "@/lib/wa-worker-client";
 import { WeekDay } from "@/types/whatsapp";
 
@@ -42,19 +41,25 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
+  if (!isWorkerConfigured()) {
+    return NextResponse.json(
+      { ok: false, error: "WhatsApp worker service is not configured." },
+      { status: 503 }
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const exactWindowOnly = searchParams.get("window") === "15m";
 
   const istNow = getIstNow();
   const todayDay = DAY_NAMES[istNow.getDay()];
   const todayIstDate = getIstDateString(new Date());
-  // 00:00:00 IST in UTC = todayIstDate T00:00:00+05:30
   const istDayStartUtcIso = new Date(`${todayIstDate}T00:00:00+05:30`).toISOString();
 
   const items = await listDueAutomationsWithSessions();
   let dispatched = 0;
 
-  for (const { automation, phoneNumberId, accessToken } of items) {
+  for (const { automation } of items) {
     if (!automation.activeDays.includes(todayDay)) continue;
     if (
       exactWindowOnly &&
@@ -69,60 +74,21 @@ export async function GET(request: Request) {
       continue;
     }
 
-    // Atomic Postgres claim before sending — guarantees zero duplicate daily sends
     const claimed = await claimAutomationForToday(automation.id, istDayStartUtcIso);
     if (!claimed) continue;
 
+    const effectiveTargets = buildEffectiveTargets(
+      automation.targets,
+      automation.recipientPhone,
+      automation.recipientName
+    );
+    if (effectiveTargets.length === 0) continue;
+
     const safeAttachmentUrl = sanitizeAttachmentUrl(automation.attachmentUrl);
 
-    if (isWorkerConfigured()) {
-      const effectiveTargets = buildEffectiveTargets(
-        automation.targets,
-        automation.recipientPhone,
-        automation.recipientName
-      );
-      if (effectiveTargets.length === 0) continue;
-
-      const workerRes = await sendViaWorker({
-        accountId: automation.accountId,
-        targets: effectiveTargets,
-        messageText: automation.messageText,
-        attachmentUrl: safeAttachmentUrl,
-        attachmentName: automation.attachmentName,
-        attachmentType: automation.attachmentType,
-      });
-
-      await recordDeliveryLog({
-        id: `log_${crypto.randomUUID()}`,
-        accountId: automation.accountId,
-        automationId: automation.id,
-        recipientPhone: automation.recipientPhone,
-        recipientName: automation.recipientName,
-        messagePreview: automation.messageText.slice(0, 160),
-        attachmentName: automation.attachmentName,
-        status: workerRes.ok ? "Delivered" : "Failed",
-        waMessageId: workerRes.results?.find((r) => r.messageId)?.messageId,
-        sentAt: new Date().toISOString(),
-      });
-
-      if (workerRes.ok) {
-        dispatched += 1;
-        await touchWaSessionActivity(automation.accountId);
-      }
-      continue;
-    }
-
-    const effPhoneId =
-      process.env.META_WHATSAPP_PHONE_NUMBER_ID || phoneNumberId;
-    const effToken =
-      process.env.META_WHATSAPP_ACCESS_TOKEN ||
-      (accessToken && !accessToken.startsWith("mobile_") ? accessToken : "");
-    if (!effToken || !effPhoneId) continue;
-
-    const res = await sendWhatsAppMessage({
-      phoneNumberId: effPhoneId,
-      accessToken: effToken,
-      recipientPhone: automation.recipientPhone,
+    const workerRes = await sendViaWorker({
+      accountId: automation.accountId,
+      targets: effectiveTargets,
       messageText: automation.messageText,
       attachmentUrl: safeAttachmentUrl,
       attachmentName: automation.attachmentName,
@@ -130,19 +96,19 @@ export async function GET(request: Request) {
     });
 
     await recordDeliveryLog({
-      id: `log_${Date.now()}_${automation.id}`,
+      id: `log_${crypto.randomUUID()}`,
       accountId: automation.accountId,
       automationId: automation.id,
       recipientPhone: automation.recipientPhone,
       recipientName: automation.recipientName,
       messagePreview: automation.messageText.slice(0, 160),
       attachmentName: automation.attachmentName,
-      status: res.ok ? "Delivered" : "Failed",
-      waMessageId: res.waMessageId,
+      status: workerRes.ok ? "Delivered" : "Failed",
+      waMessageId: workerRes.results?.find((r) => r.messageId)?.messageId,
       sentAt: new Date().toISOString(),
     });
 
-    if (res.ok) {
+    if (workerRes.ok) {
       dispatched += 1;
       await touchWaSessionActivity(automation.accountId);
     }
