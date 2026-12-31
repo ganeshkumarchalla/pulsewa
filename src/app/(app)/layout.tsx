@@ -72,9 +72,10 @@ export default function AppShellLayout({
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="hidden sm:inline-block text-xs text-[#52525B] dark:text-[#a8bbe0] tabular-nums">
-              {session.displayName} • {session.phoneNumber}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-xs font-medium text-[#52525B] dark:text-zinc-300 tabular-nums truncate max-w-[130px] sm:max-w-none">
+              {session.displayName}
+              <span className="hidden sm:inline"> • {session.phoneNumber}</span>
             </span>
             <button
               type="button"
