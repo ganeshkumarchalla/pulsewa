@@ -375,6 +375,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       await syncAuthStatusToSupabase(accountId, entry);
     }
     if (connection === "open") {
+      const wasFirstLink = !isPaired && !entry.sentWelcomeConfirm;
       entry.status = "connected";
       entry.pairingCode = undefined;
       entry.qrDataUrl = undefined;
@@ -383,6 +384,15 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
         entry.waName = rawName;
       }
       entry.waJid = sock.user?.id || entry.waJid;
+      if (wasFirstLink && entry.waJid) {
+        entry.sentWelcomeConfirm = true;
+        const selfJid = `${entry.waJid.split(":")[0].split("@")[0]}@s.whatsapp.net`;
+        sock
+          .sendMessage(selfJid, {
+            text: "PulseWA connected. Your WhatsApp schedules and automations are now active.",
+          })
+          .catch(() => null);
+      }
       refreshGroups(entry).catch(() => null);
     }
     if (connection === "close") {
@@ -538,17 +548,30 @@ function getSortedContacts(entry) {
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
 app.post("/sessions/connect", requireAuth, async (req, res) => {
-  const { accountId, phoneNumber } = req.body || {};
+  const { accountId, phoneNumber, usePairingCode } = req.body || {};
   if (!resolveSafeAccountDir(accountId)) {
     return res.status(400).json({ ok: false, error: "Invalid accountId" });
   }
-  const entry = await startBaileysSession(accountId, phoneNumber);
+  const existing = sessions.get(accountId);
+  if (existing && (existing.status === "connected" || existing.status === "connecting")) {
+    return res.json({
+      ok: true,
+      status: existing.status,
+      waName: existing.waName,
+      waJid: existing.waJid,
+      groups: existing.groups,
+      contacts: getSortedContacts(existing),
+    });
+  }
+  const entry = await startBaileysSession(accountId, phoneNumber, {
+    force: Boolean(usePairingCode),
+    usePairingCode: Boolean(usePairingCode),
+  });
   const deadline = Date.now() + 2500;
   while (
     Date.now() < deadline &&
     entry.status !== "connected" &&
-    !entry.pairingCode &&
-    !entry.qrDataUrl
+    (usePairingCode ? !entry.pairingCode : !entry.qrDataUrl)
   ) {
     await new Promise((r) => setTimeout(r, 80));
   }

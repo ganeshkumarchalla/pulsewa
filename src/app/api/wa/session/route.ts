@@ -122,6 +122,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       phoneNumber?: string;
       displayName?: string;
+      usePairingCode?: boolean;
     };
 
     const rawPhone = body.phoneNumber?.trim() || "";
@@ -193,6 +194,7 @@ export async function POST(request: Request) {
             accountId,
             phoneNumber: normalized,
             displayName,
+            usePairingCode: Boolean(body.usePairingCode),
           }),
     ]);
 

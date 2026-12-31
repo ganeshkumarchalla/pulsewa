@@ -22,6 +22,7 @@ export default function LandingPage() {
   } = useWa();
   const [phoneNumber, setPhoneNumber] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
+  const [requestingCode, setRequestingCode] = React.useState(false);
 
   const isLinkingHandshake = Boolean(
     session?.connected &&
@@ -166,10 +167,34 @@ export default function LandingPage() {
                       </p>
                     )}
 
-                    <div className="flex items-center gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      {!session.pairingCode && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="md"
+                          loading={requestingCode}
+                          onClick={async () => {
+                            if (
+                              session.workerStatus === "connected" ||
+                              session.workerStatus === "connecting"
+                            ) {
+                              return;
+                            }
+                            setRequestingCode(true);
+                            await connectWhatsApp({
+                              phoneNumber: session.phoneNumber,
+                              usePairingCode: true,
+                            });
+                            setRequestingCode(false);
+                          }}
+                        >
+                          <span>Use Phone Code Instead</span>
+                        </Button>
+                      )}
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="ghost"
                         size="md"
                         onClick={() => refreshSession()}
                       >

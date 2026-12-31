@@ -21,6 +21,7 @@ interface WaContextValue {
   connectWhatsApp: (input: {
     phoneNumber: string;
     displayName?: string;
+    usePairingCode?: boolean;
   }) => Promise<boolean>;
   logoutBrowser: () => Promise<void>;
   disconnectWhatsApp: () => Promise<void>;
@@ -142,6 +143,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
     async (input: {
       phoneNumber: string;
       displayName?: string;
+      usePairingCode?: boolean;
     }) => {
       const res = await fetch("/api/wa/session", {
         method: "POST",

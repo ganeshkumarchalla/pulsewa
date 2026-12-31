@@ -29,6 +29,7 @@ export async function connectWorkerSession(input: {
   accountId: string;
   phoneNumber: string;
   displayName: string;
+  usePairingCode?: boolean;
 }): Promise<WorkerStatusResponse | null> {
   if (!isWorkerConfigured()) return null;
   try {
