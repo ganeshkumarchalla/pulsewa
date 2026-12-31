@@ -241,8 +241,8 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     logger,
     auth: state,
     printQRInTerminal: false,
-    browser: ["PulseWA", "Chrome", "14.4.1"],
-    syncFullHistory: true,
+    browser: Browsers.appropriate("PulseWA"),
+    syncFullHistory: false,
     markOnlineOnConnect: false,
   });
   entry.sock = sock;
@@ -335,7 +335,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     addContacts(inferred);
   });
 
-  if (!isPaired && phoneNumber) {
+  if (!isPaired && phoneNumber && options.usePairingCode) {
     let digits = String(phoneNumber).replace(/[^\d]/g, "");
     if (digits.length === 10) digits = `91${digits}`;
     if (digits.length >= 11) {
@@ -344,6 +344,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
           if (!sock.authState.creds.registered && !sock.authState.creds.me?.id) {
             const code = await sock.requestPairingCode(digits);
             entry.pairingCode = code;
+            entry.qrDataUrl = undefined;
             syncAuthStatusToSupabase(accountId, entry).catch(() => null);
           }
         } catch (err) {
@@ -354,7 +355,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
           }
         }
       };
-      setTimeout(() => requestCode(0), 400);
+      setTimeout(() => requestCode(0), 500);
     }
   }
 

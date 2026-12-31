@@ -129,7 +129,7 @@ export default function LandingPage() {
                         Link your WhatsApp
                       </h2>
                       <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                        On your phone, open <strong>WhatsApp → Linked Devices → Link a Device</strong> and scan the code or enter the 8-digit pairing code.
+                        On your phone, open <strong>WhatsApp → Linked Devices → Link a Device</strong> and scan the QR code below.
                       </p>
                     </div>
 
