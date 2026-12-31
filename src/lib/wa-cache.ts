@@ -1,8 +1,16 @@
 import { getCache } from "@vercel/functions";
 
-const cache = getCache({ namespace: "pulsewa" });
+function safeGetCache() {
+  try {
+    return getCache({ namespace: "pulsewa" });
+  } catch {
+    return null;
+  }
+}
 
 export async function getCachedValue<T>(key: string): Promise<T | null> {
+  const cache = safeGetCache();
+  if (!cache) return null;
   try {
     const val = await cache.get(key);
     return (val as T) ?? null;
@@ -16,6 +24,8 @@ export async function setCachedValue<T>(
   value: T,
   options: { ttl: number; tags: string[]; name: string }
 ): Promise<void> {
+  const cache = safeGetCache();
+  if (!cache) return;
   try {
     await cache.set(key, value, options);
   } catch {
@@ -27,6 +37,8 @@ export async function invalidateAccountCache(
   accountId: string,
   scope?: "automations" | "logs"
 ): Promise<void> {
+  const cache = safeGetCache();
+  if (!cache) return;
   try {
     if (scope) {
       await cache.expireTag(`wa:${scope}:${accountId}`);

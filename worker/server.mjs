@@ -29,12 +29,9 @@ function requireAuth(req, res, next) {
   if (!WORKER_SECRET) {
     return res.status(503).json({ ok: false, error: "WA_WORKER_SECRET not set" });
   }
-  const auth = req.headers.authorization || "";
-  const expected = `Bearer ${WORKER_SECRET}`;
-  if (
-    auth.length !== expected.length ||
-    !crypto.timingSafeEqual(Buffer.from(auth), Buffer.from(expected))
-  ) {
+  const bufA = Buffer.from(req.headers.authorization || "", "utf8");
+  const bufB = Buffer.from(`Bearer ${WORKER_SECRET}`, "utf8");
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
     return res.status(401).json({ ok: false, error: "Unauthorized" });
   }
   next();
@@ -144,7 +141,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     logger,
     auth: state,
     printQRInTerminal: false,
-    browser: Browsers.macOS("Chrome"),
+    browser: ["PulseWA", "Chrome", "14.4.1"],
     syncFullHistory: false,
     markOnlineOnConnect: false,
   });
@@ -250,13 +247,23 @@ async function resolveTargetJid(sock, rawJid) {
 }
 
 async function sendToTargets(entry, { targets, messageText, attachmentUrl, attachmentName, attachmentType }) {
-  const allowedPrefix = SUPABASE_URL
-    ? `${SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/pulsewa-files/`
-    : "";
-  const safeAttachmentUrl =
-    typeof attachmentUrl === "string" && allowedPrefix && attachmentUrl.startsWith(allowedPrefix)
-      ? attachmentUrl
-      : undefined;
+  let safeAttachmentUrl;
+  if (typeof attachmentUrl === "string" && SUPABASE_URL) {
+    try {
+      const parsed = new URL(attachmentUrl.trim());
+      const expectedOrigin = new URL(SUPABASE_URL).origin;
+      if (
+        parsed.protocol === "https:" &&
+        parsed.origin === expectedOrigin &&
+        parsed.pathname.startsWith("/storage/v1/object/public/pulsewa-files/") &&
+        !parsed.pathname.includes("..")
+      ) {
+        safeAttachmentUrl = parsed.toString();
+      }
+    } catch {
+      safeAttachmentUrl = undefined;
+    }
+  }
 
   const results = [];
   for (const target of targets) {

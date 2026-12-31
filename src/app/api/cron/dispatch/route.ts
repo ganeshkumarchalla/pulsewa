@@ -121,7 +121,7 @@ export async function GET(request: Request) {
       accessToken: effToken,
       recipientPhone: automation.recipientPhone,
       messageText: automation.messageText,
-      attachmentUrl: automation.attachmentUrl,
+      attachmentUrl: safeAttachmentUrl,
       attachmentName: automation.attachmentName,
       attachmentType: automation.attachmentType,
     });

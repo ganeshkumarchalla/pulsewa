@@ -89,8 +89,19 @@ export default function DashboardPage() {
   };
 
   const normalizeMobileDigits = (raw: string) => {
-    const digits = raw.replace(/[^\d]/g, "");
-    return digits.length === 10 ? `91${digits}` : digits;
+    const trimmed = raw.trim();
+    const hasIntlPrefix = trimmed.startsWith("+") || trimmed.startsWith("00");
+    let digits = trimmed.replace(/[^\d]/g, "");
+    if (trimmed.startsWith("00") && digits.startsWith("00")) {
+      digits = digits.slice(2);
+    }
+    if (!hasIntlPrefix) {
+      if (digits.length === 11 && digits.startsWith("0")) {
+        return `91${digits.slice(1)}`;
+      }
+      if (digits.length === 10) return `91${digits}`;
+    }
+    return digits;
   };
 
   const addNumberTarget = () => {
@@ -223,7 +234,7 @@ export default function DashboardPage() {
       c.phone.includes(contactQuery.trim())
   );
   const hasTargets =
-    selectedTargets.length > 0 || recipientPhone.replace(/[^\d]/g, "").length >= 8;
+    selectedTargets.length > 0 || normalizeMobileDigits(recipientPhone).length >= 10;
 
   return (
     <div className="space-y-6">

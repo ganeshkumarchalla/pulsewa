@@ -29,7 +29,7 @@ export interface WhatsAppSession {
   connectedAt: string;
   expiresAt: string;
   workerConfigured?: boolean;
-  workerStatus?: "pairing" | "connected" | "disconnected";
+  workerStatus?: "pairing" | "connecting" | "connected" | "disconnected";
   pairingCode?: string;
   qrDataUrl?: string;
   groups?: WhatsAppGroup[];

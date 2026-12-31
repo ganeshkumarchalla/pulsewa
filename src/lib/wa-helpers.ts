@@ -8,16 +8,33 @@ const SUPABASE_URL = (
   process.env.SUPABASE_URL || "https://yxelmlwtggjgbvjpkmrx.supabase.co"
 ).replace(/\/+$/, "");
 
-const ALLOWED_STORAGE_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/pulsewa-files/`;
+const SUPABASE_ORIGIN = (() => {
+  try {
+    return new URL(SUPABASE_URL).origin;
+  } catch {
+    return "https://yxelmlwtggjgbvjpkmrx.supabase.co";
+  }
+})();
+const ALLOWED_STORAGE_PATH = "/storage/v1/object/public/pulsewa-files/";
 const VALID_GROUP_JID_RE = /^\d{10,25}(-\d+)?@g\.us$/;
 const VALID_USER_JID_RE = /^(\d{8,15})@s\.whatsapp\.net$/;
 
 export const INACTIVITY_EXPIRY_MS = 5 * 24 * 60 * 60 * 1000;
 
 export function normalizeWhatsAppDigits(raw: string): string {
-  const digits = normalizePhone(raw);
-  if (digits.length === 10) {
-    return `91${digits}`;
+  const trimmed = raw.trim();
+  const hasIntlPrefix = trimmed.startsWith("+") || trimmed.startsWith("00");
+  let digits = normalizePhone(trimmed);
+  if (trimmed.startsWith("00") && digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+  if (!hasIntlPrefix) {
+    if (digits.length === 11 && digits.startsWith("0")) {
+      return `91${digits.slice(1)}`;
+    }
+    if (digits.length === 10) {
+      return `91${digits}`;
+    }
   }
   return digits;
 }
@@ -31,9 +48,20 @@ export async function getAuthenticatedAccountId(): Promise<string | null> {
 
 export function sanitizeAttachmentUrl(url?: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
-  const trimmed = url.trim();
-  if (!trimmed.startsWith(ALLOWED_STORAGE_PREFIX)) return undefined;
-  return trimmed;
+  try {
+    const parsed = new URL(url.trim());
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.origin !== SUPABASE_ORIGIN ||
+      !parsed.pathname.startsWith(ALLOWED_STORAGE_PATH) ||
+      parsed.pathname.includes("..")
+    ) {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 export function sanitizeTargets(raw: unknown): WhatsAppTarget[] {
@@ -115,9 +143,10 @@ export function timingSafeBearerMatch(
   expectedSecret: string | undefined
 ): boolean {
   if (!authHeader || !expectedSecret) return false;
-  const expected = `Bearer ${expectedSecret}`;
-  if (authHeader.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(authHeader), Buffer.from(expected));
+  const bufA = Buffer.from(authHeader, "utf8");
+  const bufB = Buffer.from(`Bearer ${expectedSecret}`, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 export function getIstDateString(date: Date): string {

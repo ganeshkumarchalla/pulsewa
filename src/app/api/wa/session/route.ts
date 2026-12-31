@@ -42,13 +42,8 @@ export async function GET() {
   }
 
   // Dissolve session ONLY when no messages were sent from this webapp for 5+ days
-  const lastDeliveredLog = logs.find((l) => l.status === "Delivered");
-  const lastActivityMs = new Date(
-    lastDeliveredLog?.sentAt || dbSession.connected_at || Date.now()
-  ).getTime();
-  const rollingExpiryMs = lastActivityMs + INACTIVITY_EXPIRY_MS;
-
-  if (Date.now() > rollingExpiryMs) {
+  const expiresMs = new Date(dbSession.expires_at).getTime();
+  if (!Number.isNaN(expiresMs) && Date.now() > expiresMs) {
     await Promise.all([
       softRevokeWaSession(accountId),
       disconnectWorkerSession(accountId),
@@ -84,7 +79,7 @@ export async function GET() {
       phoneNumberId: dbSession.phone_number_id,
       connected: true,
       connectedAt: dbSession.connected_at,
-      expiresAt: new Date(rollingExpiryMs).toISOString(),
+      expiresAt: dbSession.expires_at,
       workerConfigured: isWorkerConfigured(),
       workerStatus: worker?.status || "disconnected",
       pairingCode: worker?.pairingCode,
@@ -117,9 +112,16 @@ export async function POST(request: Request) {
     const savedByPhone = await findActiveSessionByPhone(normalized);
     let reusedAccountId: string | null = null;
     if (savedByPhone) {
-      const existingWorker = await getWorkerSessionStatus(savedByPhone.account_id);
-      if (existingWorker?.status === "connected") {
-        reusedAccountId = savedByPhone.account_id;
+      const savedExpiresMs = new Date(savedByPhone.expires_at).getTime();
+      const notExpired = Number.isNaN(savedExpiresMs) || Date.now() <= savedExpiresMs;
+      if (notExpired) {
+        const existingWorker = await getWorkerSessionStatus(savedByPhone.account_id);
+        if (
+          existingWorker?.status === "connected" ||
+          existingWorker?.status === "connecting"
+        ) {
+          reusedAccountId = savedByPhone.account_id;
+        }
       }
     }
 

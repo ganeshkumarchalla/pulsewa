@@ -16,7 +16,7 @@ function workerHeaders() {
 
 export interface WorkerStatusResponse {
   ok: boolean;
-  status: "pairing" | "connected" | "disconnected";
+  status: "pairing" | "connecting" | "connected" | "disconnected";
   pairingCode?: string;
   qrDataUrl?: string;
   waName?: string;
