@@ -44,12 +44,12 @@ export default function LandingPage() {
   }, [loadingSession, session?.connected, needsDeviceLink, isLinkingHandshake, router]);
 
   React.useEffect(() => {
-    if (!needsDeviceLink && !isLinkingHandshake) return;
+    if ((!needsDeviceLink && !isLinkingHandshake) || requestingCode) return;
     const timer = setInterval(() => {
       refreshSession();
     }, 1000);
     return () => clearInterval(timer);
-  }, [needsDeviceLink, isLinkingHandshake, refreshSession]);
+  }, [needsDeviceLink, isLinkingHandshake, requestingCode, refreshSession]);
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,17 +130,27 @@ export default function LandingPage() {
                         Link your WhatsApp
                       </h2>
                       <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                        On your phone, open <strong>WhatsApp → Linked Devices → Link a Device</strong> and scan the QR code below.
+                        {session.pairingCode ? (
+                          <>
+                            On your phone, open <strong>WhatsApp → Linked Devices → Link a Device → Link with phone number instead</strong> and enter this code.
+                          </>
+                        ) : (
+                          <>
+                            On your phone, open <strong>WhatsApp → Linked Devices → Link a Device</strong> and scan the QR code below.
+                          </>
+                        )}
                       </p>
                     </div>
 
                     {session.pairingCode && (
                       <div className="py-4 border-y border-[var(--border)] space-y-1">
                         <span className="text-xs font-medium text-[var(--text-muted)] block">
-                          Pairing Code
+                          8-Digit Pairing Code
                         </span>
                         <code className="text-3xl font-mono font-semibold tracking-[0.2em] text-[var(--text-primary)]">
-                          {session.pairingCode}
+                          {session.pairingCode.length === 8
+                            ? `${session.pairingCode.slice(0, 4)}-${session.pairingCode.slice(4)}`
+                            : session.pairingCode}
                         </code>
                       </div>
                     )}

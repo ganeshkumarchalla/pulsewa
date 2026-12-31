@@ -160,6 +160,9 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     } catch {
       // Ignore close error
     }
+    if (options.usePairingCode && !existing.waJid) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
   fs.mkdirSync(dir, { recursive: true });
 
@@ -355,6 +358,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   }
 
   sock.ev.on("connection.update", async (update) => {
+    if (sessions.get(accountId) !== entry) return;
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
       if (normalizedPairingDigits && !requestedPairingCode) {
