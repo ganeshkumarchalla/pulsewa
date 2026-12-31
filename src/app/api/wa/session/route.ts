@@ -85,6 +85,7 @@ export async function GET() {
       pairingCode: worker?.pairingCode,
       qrDataUrl: worker?.qrDataUrl,
       groups: worker?.groups || [],
+      contacts: worker?.contacts || [],
     },
     automations,
     logs,
@@ -182,6 +183,7 @@ export async function POST(request: Request) {
         pairingCode: worker?.pairingCode,
         qrDataUrl: worker?.qrDataUrl,
         groups: worker?.groups || [],
+        contacts: worker?.contacts || [],
       },
     });
   } catch {

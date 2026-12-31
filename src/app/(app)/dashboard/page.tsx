@@ -15,7 +15,12 @@ import { useWa } from "@/context/wa-context";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TimeSelect, formatTime12h } from "@/components/ui/TimeSelect";
-import { WeekDay, WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
+import {
+  WeekDay,
+  WhatsAppContact,
+  WhatsAppGroup,
+  WhatsAppTarget,
+} from "@/types/whatsapp";
 
 const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -27,6 +32,7 @@ export default function DashboardPage() {
   const [recipientPhone, setRecipientPhone] = React.useState("");
   const [selectedTargets, setSelectedTargets] = React.useState<WhatsAppTarget[]>([]);
   const [groupQuery, setGroupQuery] = React.useState("");
+  const [contactQuery, setContactQuery] = React.useState("");
   const [messageText, setMessageText] = React.useState("");
   const [scheduleTime, setScheduleTime] = React.useState("09:00");
   const [activeDays, setActiveDays] = React.useState<WeekDay[]>(WEEK_DAYS);
@@ -123,6 +129,22 @@ export default function DashboardPage() {
     );
   };
 
+  const toggleContactTarget = (contact: WhatsAppContact) => {
+    setSelectedTargets((prev) =>
+      prev.some((t) => t.jid === contact.jid)
+        ? prev.filter((t) => t.jid !== contact.jid)
+        : [
+            ...prev,
+            {
+              id: `num_${contact.jid}`,
+              type: "number",
+              name: contact.name,
+              jid: contact.jid,
+            },
+          ]
+    );
+  };
+
   const removeTarget = (jid: string) => {
     setSelectedTargets((prev) => prev.filter((t) => t.jid !== jid));
   };
@@ -189,6 +211,11 @@ export default function DashboardPage() {
 
   const filteredGroups = (session?.groups || []).filter((g) =>
     g.name.toLowerCase().includes(groupQuery.trim().toLowerCase())
+  );
+  const filteredContacts = (session?.contacts || []).filter(
+    (c) =>
+      c.name.toLowerCase().includes(contactQuery.trim().toLowerCase()) ||
+      c.phone.includes(contactQuery.trim())
   );
   const hasTargets =
     selectedTargets.length > 0 || recipientPhone.replace(/[^\d]/g, "").length >= 8;
@@ -326,6 +353,43 @@ export default function DashboardPage() {
               </p>
             )}
           </div>
+
+          {/* Synced WhatsApp Contacts / Numbers */}
+          {(session?.contacts?.length || 0) > 0 && (
+            <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#09090B] dark:text-zinc-100">
+                  WhatsApp Contacts
+                </span>
+                <input
+                  type="text"
+                  value={contactQuery}
+                  onChange={(e) => setContactQuery(e.target.value)}
+                  placeholder="Filter contacts..."
+                  className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#09090B] dark:text-zinc-100 focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                {filteredContacts.map((c) => {
+                  const active = selectedTargets.some((t) => t.jid === c.jid);
+                  return (
+                    <button
+                      key={c.jid}
+                      type="button"
+                      onClick={() => toggleContactTarget(c)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#09090B] text-white border-[#09090B] dark:bg-white dark:text-[#09090B] dark:border-white"
+                          : "bg-white dark:bg-white/[0.05] text-[#52525B] dark:text-zinc-300 border-zinc-200 dark:border-white/[0.12]"
+                      }`}
+                    >
+                      {c.name !== c.phone ? `${c.name} (${c.phone})` : c.phone}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">

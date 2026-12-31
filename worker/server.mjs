@@ -117,9 +117,27 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     waName: state.creds?.me?.name,
     waJid: state.creds?.me?.id,
     groups: [],
+    contactsMap: new Map(),
     sock: null,
   };
   sessions.set(accountId, entry);
+
+  function addContacts(list) {
+    if (!Array.isArray(list)) return;
+    for (const c of list) {
+      const jid = c?.id;
+      if (typeof jid !== "string" || !jid.endsWith("@s.whatsapp.net")) continue;
+      const phone = jid.split("@")[0];
+      if (!/^\d{8,15}$/.test(phone)) continue;
+      const name = (c.notify || c.name || c.verifiedName || "").trim();
+      const prev = entry.contactsMap.get(jid);
+      entry.contactsMap.set(jid, {
+        jid,
+        phone: `+${phone}`,
+        name: name || prev?.name || `+${phone}`,
+      });
+    }
+  }
 
   const sock = makeWASocket({
     version,
@@ -133,6 +151,10 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   entry.sock = sock;
 
   sock.ev.on("creds.update", saveCreds);
+  sock.ev.on("contacts.upsert", addContacts);
+  sock.ev.on("contacts.update", addContacts);
+  sock.ev.on("chats.upsert", addContacts);
+  sock.ev.on("messaging-history.set", ({ contacts }) => addContacts(contacts));
 
   if (!isPaired && phoneNumber) {
     let digits = String(phoneNumber).replace(/[^\d]/g, "");
@@ -236,6 +258,13 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
   return results;
 }
 
+function getSortedContacts(entry) {
+  if (!entry?.contactsMap) return [];
+  return Array.from(entry.contactsMap.values())
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, 200);
+}
+
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
 app.post("/sessions/connect", requireAuth, async (req, res) => {
@@ -259,6 +288,7 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
     waName: entry.waName,
     waJid: entry.waJid,
     groups: entry.groups,
+    contacts: getSortedContacts(entry),
   });
 });
 
@@ -272,7 +302,7 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
     }
   }
   if (!entry) {
-    return res.json({ ok: true, status: "disconnected", groups: [] });
+    return res.json({ ok: true, status: "disconnected", groups: [], contacts: [] });
   }
   if (entry.status === "connected" && entry.groups.length === 0) {
     await refreshGroups(entry);
@@ -285,6 +315,7 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
     waName: entry.waName,
     waJid: entry.waJid,
     groups: entry.groups,
+    contacts: getSortedContacts(entry),
   });
 });
 

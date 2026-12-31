@@ -6,6 +6,12 @@ export interface WhatsAppGroup {
   participantsCount?: number;
 }
 
+export interface WhatsAppContact {
+  jid: string;
+  name: string;
+  phone: string;
+}
+
 export interface WhatsAppTarget {
   id: string;
   type: "group" | "number";
@@ -27,6 +33,7 @@ export interface WhatsAppSession {
   pairingCode?: string;
   qrDataUrl?: string;
   groups?: WhatsAppGroup[];
+  contacts?: WhatsAppContact[];
 }
 
 export interface WhatsAppAutomation {

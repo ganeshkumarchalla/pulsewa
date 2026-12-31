@@ -1,4 +1,4 @@
-import { WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
+import { WhatsAppContact, WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
 
 const WA_WORKER_URL = (process.env.WA_WORKER_URL || "").replace(/\/+$/, "");
 const WA_WORKER_SECRET = process.env.WA_WORKER_SECRET || "";
@@ -22,6 +22,7 @@ export interface WorkerStatusResponse {
   waName?: string;
   waJid?: string;
   groups?: WhatsAppGroup[];
+  contacts?: WhatsAppContact[];
 }
 
 export async function connectWorkerSession(input: {
