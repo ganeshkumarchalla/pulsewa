@@ -121,17 +121,19 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok || !data.ok || !data.session) {
         addToast({
           title: "Connection failed",
-          description: data.error || "Check your WhatsApp Cloud API credentials.",
+          description: data.error || "Enter a valid WhatsApp mobile number.",
           variant: "error",
         });
         return false;
       }
       await refreshAll();
-      addToast({
-        title: "WhatsApp connected",
-        description: `Connected ${data.session.displayName}.`,
-        variant: "success",
-      });
+      if (!data.session.workerConfigured || data.session.workerStatus === "connected") {
+        addToast({
+          title: "WhatsApp connected",
+          description: `Connected ${data.session.displayName}.`,
+          variant: "success",
+        });
+      }
       return true;
     },
     [addToast, refreshAll]
