@@ -166,8 +166,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       setSession(data.session);
       if (
         !data.session.workerConfigured ||
-        data.session.workerStatus === "connected" ||
-        data.session.workerStatus === "connecting"
+        data.session.workerStatus === "connected"
       ) {
         refreshAll();
         addToast({
