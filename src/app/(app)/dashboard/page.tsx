@@ -26,6 +26,7 @@ const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function DashboardPage() {
   const { session, saveAutomation, sendNow, refreshSession, addToast } = useWa();
+  const [syncingGroups, setSyncingGroups] = React.useState(false);
   const [syncingContacts, setSyncingContacts] = React.useState(false);
 
   const [title, setTitle] = React.useState("");
@@ -343,22 +344,38 @@ export default function DashboardPage() {
 
             {/* Groups Row */}
             <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--text-secondary)]">
                   WhatsApp Groups
                   {(session?.groups?.length || 0) > 0
                     ? ` (${session?.groups?.length})`
                     : ""}
                 </span>
-                {(session?.groups?.length || 0) > 0 && (
-                  <input
-                    type="text"
-                    value={groupQuery}
-                    onChange={(e) => setGroupQuery(e.target.value)}
-                    placeholder="Filter groups"
-                    className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-                  />
-                )}
+                <div className="flex items-center gap-2">
+                  {(session?.groups?.length || 0) > 0 && (
+                    <input
+                      type="text"
+                      value={groupQuery}
+                      onChange={(e) => setGroupQuery(e.target.value)}
+                      placeholder="Filter groups"
+                      className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setSyncingGroups(true);
+                      await refreshSession(true);
+                      setSyncingGroups(false);
+                    }}
+                    className="h-7 px-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${syncingGroups ? "animate-spin" : ""}`}
+                    />
+                    <span>Sync</span>
+                  </button>
+                </div>
               </div>
               {filteredGroups.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
