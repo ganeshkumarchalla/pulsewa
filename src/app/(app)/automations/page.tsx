@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Paperclip, Send, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Paperclip, Pencil, Send, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useWa } from "@/context/wa-context";
 import { Switch } from "@/components/ui/Switch";
@@ -104,6 +105,13 @@ export default function AutomationsPage() {
                   <Send className="h-3.5 w-3.5" />
                   <span>Send</span>
                 </Button>
+                <Link
+                  href={`/dashboard?edit=${encodeURIComponent(item.id)}`}
+                  aria-label={`Edit ${item.title}`}
+                  className="apple-press h-8 w-8 rounded-full inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Link>
                 <Button
                   variant="ghost"
                   size="sm"

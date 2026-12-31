@@ -25,7 +25,15 @@ import {
 const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function DashboardPage() {
-  const { session, saveAutomation, sendNow, refreshSession, addToast } = useWa();
+  const {
+    session,
+    automations,
+    saveAutomation,
+    sendNow,
+    refreshSession,
+    addToast,
+  } = useWa();
+  const [editingId, setEditingId] = React.useState<string | null>(null);
   const [syncingGroups, setSyncingGroups] = React.useState(false);
   const [syncingContacts, setSyncingContacts] = React.useState(false);
 
@@ -46,6 +54,46 @@ export default function DashboardPage() {
   const [uploading, setUploading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [sending, setSending] = React.useState(false);
+
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const editParam = params.get("edit");
+    if (!editParam || editingId === editParam) return;
+    const found = automations.find((a) => a.id === editParam);
+    if (!found) return;
+    setEditingId(found.id);
+    setTitle(found.title || "");
+    setMessageText(found.messageText || "");
+    setScheduleTime(found.scheduleTime || "09:00");
+    setActiveDays(found.activeDays?.length ? found.activeDays : WEEK_DAYS);
+    setAttachmentName(found.attachmentName);
+    setAttachmentUrl(found.attachmentUrl);
+    setAttachmentType(found.attachmentType);
+    if (found.targets && found.targets.length > 0) {
+      setSelectedTargets(found.targets);
+      setRecipientPhone("");
+      setRecipientName("");
+    } else if (found.recipientPhone) {
+      setSelectedTargets([]);
+      setRecipientPhone(found.recipientPhone);
+      setRecipientName(found.recipientName || "");
+    }
+  }, [automations, editingId]);
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setTitle("");
+    setRecipientName("");
+    setRecipientPhone("");
+    setSelectedTargets([]);
+    setMessageText("");
+    setScheduleTime("09:00");
+    setActiveDays(WEEK_DAYS);
+    setAttachmentName(undefined);
+    setAttachmentUrl(undefined);
+    setAttachmentType(undefined);
+    window.history.replaceState(null, "", "/dashboard");
+  };
 
   React.useEffect(() => {
     if (!session?.connected) return;
@@ -202,7 +250,8 @@ export default function DashboardPage() {
       targets.length > 1
         ? `${targets[0].name} +${targets.length - 1} more`
         : targets[0].name;
-    await saveAutomation({
+    const ok = await saveAutomation({
+      ...(editingId ? { id: editingId } : {}),
       title: title || `Daily to ${summaryName}`,
       recipientName: summaryName,
       recipientPhone: targets.map((t) => t.name).join(", "),
@@ -216,6 +265,10 @@ export default function DashboardPage() {
       enabled: true,
     });
     setSaving(false);
+    if (ok && editingId) {
+      window.history.replaceState(null, "", "/dashboard");
+      setEditingId(null);
+    }
   };
 
   const handleSendNow = async () => {
@@ -251,13 +304,22 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div className="border-b border-[var(--border)] pb-5">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
-          Composer
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)] mt-1">
-          Sending as {session?.displayName}. Choose recipients, write your message, and set your daily schedule.
-        </p>
+      <div className="border-b border-[var(--border)] pb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
+            {editingId ? "Edit Schedule" : "Composer"}
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">
+            {editingId
+              ? "Update recipients, message, attachment, time, or repeat days."
+              : `Sending as ${session?.displayName}. Choose recipients, write your message, and set your daily schedule.`}
+          </p>
+        </div>
+        {editingId && (
+          <Button type="button" variant="ghost" size="sm" onClick={cancelEdit}>
+            Cancel Edit
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
@@ -594,7 +656,7 @@ export default function DashboardPage() {
               className="w-full sm:w-auto"
             >
               <CalendarClock className="h-4 w-4" />
-              <span>Save Daily Schedule</span>
+              <span>{editingId ? "Update Schedule" : "Save Daily Schedule"}</span>
             </Button>
             <Button
               variant="secondary"
