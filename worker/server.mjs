@@ -415,6 +415,16 @@ async function resolveTargetJid(sock, rawJid) {
   return `${digits}@s.whatsapp.net`;
 }
 
+async function fetchAttachmentBuffer(url) {
+  const resp = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!resp.ok) {
+    throw new Error(`Failed to fetch attachment (HTTP ${resp.status})`);
+  }
+  const contentType = resp.headers.get("content-type") || undefined;
+  const buffer = Buffer.from(await resp.arrayBuffer());
+  return { buffer, contentType };
+}
+
 async function sendToTargets(entry, { targets, messageText, attachmentUrl, attachmentName, attachmentType }) {
   let safeAttachmentUrl;
   if (typeof attachmentUrl === "string" && SUPABASE_URL) {
@@ -434,6 +444,21 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
     }
   }
 
+  let mediaPayload = null;
+  if (safeAttachmentUrl) {
+    const { buffer, contentType } = await fetchAttachmentBuffer(safeAttachmentUrl);
+    if (attachmentType === "image") {
+      mediaPayload = { image: buffer, caption: messageText };
+    } else {
+      mediaPayload = {
+        document: buffer,
+        mimetype: contentType || inferMimeType(attachmentName),
+        fileName: attachmentName || "attachment",
+        caption: messageText,
+      };
+    }
+  }
+
   const results = [];
   for (const target of targets) {
     try {
@@ -449,22 +474,10 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
         continue;
       }
 
-      let sent;
-      if (safeAttachmentUrl && attachmentType === "image") {
-        sent = await entry.sock.sendMessage(resolved, {
-          image: { url: safeAttachmentUrl },
-          caption: messageText,
-        });
-      } else if (safeAttachmentUrl) {
-        sent = await entry.sock.sendMessage(resolved, {
-          document: { url: safeAttachmentUrl },
-          mimetype: inferMimeType(attachmentName),
-          fileName: attachmentName || "attachment",
-          caption: messageText,
-        });
-      } else {
-        sent = await entry.sock.sendMessage(resolved, { text: messageText });
-      }
+      const sent = await entry.sock.sendMessage(
+        resolved,
+        mediaPayload || { text: messageText }
+      );
       results.push({ jid: resolved, ok: true, messageId: sent?.key?.id });
     } catch (err) {
       results.push({
