@@ -38,7 +38,7 @@ interface WaContextValue {
 const WaContext = React.createContext<WaContextValue | null>(null);
 
 export function WaProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = React.useState<"dark" | "light">("dark");
+  const [theme, setTheme] = React.useState<"dark" | "light">("light");
   const [session, setSession] = React.useState<WhatsAppSession | null>(null);
   const [loadingSession, setLoadingSession] = React.useState(true);
   const [automations, setAutomations] = React.useState<WhatsAppAutomation[]>([]);
@@ -60,7 +60,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     const saved = window.localStorage.getItem("pulsewa_theme");
-    const initial = saved === "light" ? "light" : "dark";
+    const initial = saved === "dark" ? "dark" : "light";
     setTheme(initial);
     document.documentElement.classList.toggle("dark", initial === "dark");
   }, []);

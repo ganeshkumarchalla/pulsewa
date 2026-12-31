@@ -2,23 +2,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #FAFAFA;
+  --bg: #F5F5F7;
   --surface: #FFFFFF;
   --text-primary: #09090B;
   --text-secondary: #52525B;
   --text-muted: #71717A;
-  --glass-bg: rgba(255, 255, 255, 0.78);
-  --glass-border: rgba(228, 228, 231, 0.75);
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-border: rgba(228, 228, 231, 0.8);
 }
 
 html.dark {
-  --bg: #02050e;
-  --surface: #081126;
-  --text-primary: #eef4ff;
-  --text-secondary: #a8bbe0;
-  --text-muted: #6e85b0;
-  --glass-bg: rgba(8, 17, 38, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.15);
+  --bg: #0B0B0D;
+  --surface: #141417;
+  --text-primary: #F4F4F5;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+  --glass-bg: rgba(20, 20, 23, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.1);
 }
 
 @theme inline {
@@ -38,11 +38,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-html.dark body {
-  background: linear-gradient(170deg, #02030a 0%, #050b1f 42%, #0a1434 78%, #02040c 100%);
-  background-attachment: fixed;
-}
-
 h1, h2, h3 {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter), "Segoe UI", Roboto, sans-serif;
   font-optical-sizing: auto;
@@ -54,36 +49,23 @@ h1, h2, h3 {
 
 .apple-glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(145%);
-  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
   border-color: var(--glass-border);
 }
 
 html.dark .liquid-glass {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.075) 0%,
-    rgba(255, 255, 255, 0.03) 50%,
-    rgba(255, 255, 255, 0.015) 100%
-  );
-  backdrop-filter: blur(32px) saturate(145%) brightness(1.04);
-  -webkit-backdrop-filter: blur(32px) saturate(145%) brightness(1.04);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
-    inset 1px 0 0 rgba(255, 255, 255, 0.1),
-    0 24px 56px -12px rgba(0, 0, 0, 0.62);
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.45);
 }
 
 html.dark .pill-white {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(229, 236, 248, 0.88) 100%);
-  color: #080d1a;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 8px 24px -6px rgba(0, 0, 0, 0.45);
+  background: #FFFFFF;
+  color: #09090B;
 }
 html.dark .pill-white:hover {
-  background: linear-gradient(180deg, #ffffff 0%, #eef4ff 100%);
+  background: #F4F4F5;
 }
 
 .apple-press {

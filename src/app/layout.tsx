@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { WaProvider } from "@/context/wa-context";
-import { AuroraBackdrop } from "@/components/layout/AuroraBackdrop";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -30,12 +29,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="relative min-h-full bg-[var(--bg)] text-[var(--text-primary)]">
-        <AuroraBackdrop />
-        <div className="relative z-10 min-h-full">
+      <body className="min-h-full bg-[var(--bg)] text-[var(--text-primary)]">
+        <div className="min-h-full">
           <WaProvider>{children}</WaProvider>
         </div>
       </body>
