@@ -39,7 +39,7 @@ export default function LandingPage() {
     if (!needsDeviceLink) return;
     const timer = setInterval(() => {
       refreshSession();
-    }, 3000);
+    }, 1000);
     return () => clearInterval(timer);
   }, [needsDeviceLink, refreshSession]);
 

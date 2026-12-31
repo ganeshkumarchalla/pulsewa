@@ -117,19 +117,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const existingAccountId = await getAuthenticatedAccountId();
-    const savedByPhone = await findActiveSessionByPhone(normalized);
+    const [existingAccountId, savedByPhone] = await Promise.all([
+      getAuthenticatedAccountId(),
+      findActiveSessionByPhone(normalized),
+    ]);
+
     let reusedAccountId: string | null = null;
+    let existingWorker = null;
     if (savedByPhone) {
       const savedExpiresMs = new Date(savedByPhone.expires_at).getTime();
       const notExpired = Number.isNaN(savedExpiresMs) || Date.now() <= savedExpiresMs;
       if (notExpired) {
-        const existingWorker = await getWorkerSessionStatus(savedByPhone.account_id);
-        if (
-          existingWorker?.status === "connected" ||
-          existingWorker?.status === "connecting"
-        ) {
+        const w = await getWorkerSessionStatus(savedByPhone.account_id);
+        if (w?.status === "connected" || w?.status === "connecting") {
           reusedAccountId = savedByPhone.account_id;
+          existingWorker = w;
         }
       }
     }
@@ -162,14 +164,23 @@ export async function POST(request: Request) {
       );
     }
 
-    const saved = await upsertWaSession({
-      accountId,
-      displayName,
-      phoneNumber: rawPhone,
-      phoneNumberId,
-      accessToken: platformToken,
-      expiresAt,
-    });
+    const [saved, worker] = await Promise.all([
+      upsertWaSession({
+        accountId,
+        displayName,
+        phoneNumber: rawPhone,
+        phoneNumberId,
+        accessToken: platformToken,
+        expiresAt,
+      }),
+      existingWorker
+        ? Promise.resolve(existingWorker)
+        : connectWorkerSession({
+            accountId,
+            phoneNumber: normalized,
+            displayName,
+          }),
+    ]);
 
     if (!saved) {
       return NextResponse.json(
@@ -180,12 +191,6 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
-
-    const worker = await connectWorkerSession({
-      accountId,
-      phoneNumber: normalized,
-      displayName,
-    });
 
     const cookieStore = await cookies();
     cookieStore.set("pulsewa_session", signSessionCookie({ accountId }), {

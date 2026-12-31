@@ -25,6 +25,20 @@ app.use(express.json({ limit: "2mb" }));
 const logger = pino({ level: "warn" });
 const sessions = new Map();
 
+let cachedBaileysVersion = null;
+let cachedVersionAt = 0;
+async function getCachedBaileysVersion() {
+  if (cachedBaileysVersion && Date.now() - cachedVersionAt < 6 * 60 * 60 * 1000) {
+    return cachedBaileysVersion;
+  }
+  const { version } = await fetchLatestBaileysVersion();
+  cachedBaileysVersion = version;
+  cachedVersionAt = Date.now();
+  return version;
+}
+// Warm Baileys version cache immediately on worker boot
+getCachedBaileysVersion().catch(() => null);
+
 function requireAuth(req, res, next) {
   if (!WORKER_SECRET) {
     return res.status(503).json({ ok: false, error: "WA_WORKER_SECRET not set" });
@@ -121,7 +135,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   fs.mkdirSync(dir, { recursive: true });
 
   const { state, saveCreds } = await useMultiFileAuthState(dir);
-  const { version } = await fetchLatestBaileysVersion();
+  const version = await getCachedBaileysVersion();
 
   const contactsFile = path.join(dir, "contacts.json");
   const initialContacts = new Map();
@@ -242,17 +256,22 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     let digits = String(phoneNumber).replace(/[^\d]/g, "");
     if (digits.length === 10) digits = `91${digits}`;
     if (digits.length >= 11) {
-      setTimeout(async () => {
+      const requestCode = async (attempt = 0) => {
         try {
           if (!sock.authState.creds.registered && !sock.authState.creds.me?.id) {
             const code = await sock.requestPairingCode(digits);
             entry.pairingCode = code;
-            await syncAuthStatusToSupabase(accountId, entry);
+            syncAuthStatusToSupabase(accountId, entry).catch(() => null);
           }
         } catch (err) {
-          console.error("Pairing code error:", err instanceof Error ? err.message : err);
+          if (attempt < 2) {
+            setTimeout(() => requestCode(attempt + 1), 600);
+          } else {
+            console.error("Pairing code error:", err instanceof Error ? err.message : err);
+          }
         }
-      }, 1500);
+      };
+      setTimeout(() => requestCode(0), 400);
     }
   }
 
@@ -280,7 +299,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
         entry.waName = rawName;
       }
       entry.waJid = sock.user?.id || entry.waJid;
-      await refreshGroups(entry);
+      refreshGroups(entry).catch(() => null);
     }
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -410,14 +429,14 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
   const { accountId, phoneNumber } = req.body || {};
   if (!accountId) return res.status(400).json({ ok: false, error: "accountId required" });
   const entry = await startBaileysSession(accountId, phoneNumber);
-  const deadline = Date.now() + 3500;
+  const deadline = Date.now() + 2500;
   while (
     Date.now() < deadline &&
     entry.status !== "connected" &&
     !entry.pairingCode &&
     !entry.qrDataUrl
   ) {
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 80));
   }
   res.json({
     ok: true,

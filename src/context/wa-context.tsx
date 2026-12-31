@@ -127,8 +127,13 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
         });
         return false;
       }
-      await refreshAll();
-      if (!data.session.workerConfigured || data.session.workerStatus === "connected") {
+      setSession(data.session);
+      if (
+        !data.session.workerConfigured ||
+        data.session.workerStatus === "connected" ||
+        data.session.workerStatus === "connecting"
+      ) {
+        refreshAll();
         addToast({
           title: "WhatsApp connected",
           description: `Connected ${data.session.displayName}.`,
