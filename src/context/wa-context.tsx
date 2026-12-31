@@ -67,6 +67,25 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
     const initial = saved === "dark" ? "dark" : "light";
     setTheme(initial);
     document.documentElement.classList.toggle("dark", initial === "dark");
+
+    try {
+      const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
+      if (raw) {
+        const snap = JSON.parse(raw) as {
+          session?: WhatsAppSession;
+          automations?: WhatsAppAutomation[];
+          logs?: DeliveryLog[];
+        };
+        if (snap.session?.connected) {
+          setSession(snap.session);
+          setAutomations(snap.automations || []);
+          setLogs(snap.logs || []);
+          setLoadingSession(false);
+        }
+      }
+    } catch {
+      // Ignore invalid cache
+    }
   }, []);
 
   const toggleTheme = React.useCallback(() => {
@@ -93,8 +112,21 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
         setSession(data.session);
         setAutomations(data.automations || []);
         setLogs(data.logs || []);
+        try {
+          window.sessionStorage.setItem(
+            "pulsewa_ui_snapshot",
+            JSON.stringify({
+              session: data.session,
+              automations: data.automations || [],
+              logs: data.logs || [],
+            })
+          );
+        } catch {
+          // Ignore quota errors
+        }
       } else {
         setSession(null);
+        window.sessionStorage.removeItem("pulsewa_ui_snapshot");
       }
     } finally {
       setLoadingSession(false);
@@ -149,6 +181,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
   const disconnectWhatsApp = React.useCallback(async () => {
     await fetch("/api/wa/disconnect", { method: "POST" });
     setSession(null);
+    window.sessionStorage.removeItem("pulsewa_ui_snapshot");
     addToast({
       title: "WhatsApp disconnected",
       description: "Token revoked. Your automations and delivery history remain saved.",

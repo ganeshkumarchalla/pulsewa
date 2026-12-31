@@ -535,11 +535,12 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
     }
   }
   const forceRefresh = req.query.refresh === "1";
-  if (
-    entry.status === "connected" &&
-    (forceRefresh || entry.groups.length === 0 || entry.contactsMap.size === 0)
-  ) {
-    await refreshGroups(entry);
+  if (entry.status === "connected") {
+    if (forceRefresh) {
+      await refreshGroups(entry);
+    } else if (entry.groups.length === 0 || entry.contactsMap.size === 0) {
+      refreshGroups(entry).catch(() => null);
+    }
   }
   res.json({
     ok: true,
