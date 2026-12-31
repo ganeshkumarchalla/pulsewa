@@ -55,6 +55,25 @@ export default function DashboardPage() {
   const [saving, setSaving] = React.useState(false);
   const [sending, setSending] = React.useState(false);
 
+  // Isolate composer state strictly per logged-in accountId
+  const lastAccountIdRef = React.useRef<string | undefined>(session?.accountId);
+  React.useEffect(() => {
+    if (session?.accountId && lastAccountIdRef.current !== session.accountId) {
+      lastAccountIdRef.current = session.accountId;
+      setEditingId(null);
+      setTitle("");
+      setRecipientName("");
+      setRecipientPhone("");
+      setSelectedTargets([]);
+      setGroupQuery("");
+      setContactQuery("");
+      setMessageText("");
+      setAttachmentName(undefined);
+      setAttachmentUrl(undefined);
+      setAttachmentType(undefined);
+    }
+  }, [session?.accountId]);
+
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const editParam = params.get("edit");

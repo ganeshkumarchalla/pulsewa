@@ -154,14 +154,10 @@ export async function findActiveSessionsByPhone(
   normalizedDigits: string
 ): Promise<(SupabaseWaSessionRow & { accessToken: string | null })[]> {
   if (!isSupabaseConfigured() || !normalizedDigits) return [];
-  const tenDigit =
-    normalizedDigits.length > 10 ? normalizedDigits.slice(-10) : normalizedDigits;
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/pulsewa_sessions?revoked_at=is.null&or=(phone_number_id.eq.${encodeURIComponent(
+    `${SUPABASE_URL}/rest/v1/pulsewa_sessions?revoked_at=is.null&phone_number_id=eq.${encodeURIComponent(
       normalizedDigits
-    )},phone_number_id.eq.${encodeURIComponent(
-      tenDigit
-    )})&order=updated_at.desc&limit=10`,
+    )}&order=updated_at.desc&limit=10`,
     { headers: getHeaders(), cache: "no-store" }
   );
   if (!res.ok) return [];

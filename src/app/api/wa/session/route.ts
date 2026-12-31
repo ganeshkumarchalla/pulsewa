@@ -83,26 +83,29 @@ export async function GET(request: Request) {
     }).catch(() => null);
   }
 
-  return NextResponse.json({
-    authenticated: true,
-    session: {
-      accountId: dbSession.account_id,
-      displayName: resolvedDisplayName,
-      phoneNumber: dbSession.phone_number,
-      phoneNumberId: dbSession.phone_number_id,
-      connected: true,
-      connectedAt: dbSession.connected_at,
-      expiresAt: dbSession.expires_at,
-      workerConfigured: isWorkerConfigured(),
-      workerStatus: worker?.status || "disconnected",
-      pairingCode: worker?.pairingCode,
-      qrDataUrl: worker?.qrDataUrl,
-      groups: worker?.groups || [],
-      contacts: worker?.contacts || [],
+  return NextResponse.json(
+    {
+      authenticated: true,
+      session: {
+        accountId: dbSession.account_id,
+        displayName: resolvedDisplayName,
+        phoneNumber: dbSession.phone_number,
+        phoneNumberId: dbSession.phone_number_id,
+        connected: true,
+        connectedAt: dbSession.connected_at,
+        expiresAt: dbSession.expires_at,
+        workerConfigured: isWorkerConfigured(),
+        workerStatus: worker?.status || "disconnected",
+        pairingCode: worker?.pairingCode,
+        qrDataUrl: worker?.qrDataUrl,
+        groups: worker?.groups || [],
+        contacts: worker?.contacts || [],
+      },
+      automations,
+      logs,
     },
-    automations,
-    logs,
-  });
+    { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -226,25 +229,28 @@ export async function POST(request: Request) {
       maxAge: 365 * 24 * 60 * 60,
     });
 
-    return NextResponse.json({
-      ok: true,
-      persistedInSupabase: saved,
-      session: {
-        accountId,
-        displayName: worker?.waName || displayName,
-        phoneNumber: rawPhone,
-        phoneNumberId,
-        connected: true,
-        connectedAt: new Date().toISOString(),
-        expiresAt,
-        workerConfigured: isWorkerConfigured(),
-        workerStatus: worker?.status || "disconnected",
-        pairingCode: worker?.pairingCode,
-        qrDataUrl: worker?.qrDataUrl,
-        groups: worker?.groups || [],
-        contacts: worker?.contacts || [],
+    return NextResponse.json(
+      {
+        ok: true,
+        persistedInSupabase: saved,
+        session: {
+          accountId,
+          displayName: worker?.waName || displayName,
+          phoneNumber: rawPhone,
+          phoneNumberId,
+          connected: true,
+          connectedAt: new Date().toISOString(),
+          expiresAt,
+          workerConfigured: isWorkerConfigured(),
+          workerStatus: worker?.status || "disconnected",
+          pairingCode: worker?.pairingCode,
+          qrDataUrl: worker?.qrDataUrl,
+          groups: worker?.groups || [],
+          contacts: worker?.contacts || [],
+        },
       },
-    });
+      { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+    );
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid request payload." },

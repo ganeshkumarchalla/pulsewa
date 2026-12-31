@@ -163,6 +163,9 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
         });
         return false;
       }
+      window.sessionStorage.removeItem("pulsewa_ui_snapshot");
+      setAutomations([]);
+      setLogs([]);
       setSession(data.session);
       if (
         !data.session.workerConfigured ||
@@ -187,6 +190,8 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ keepSessionActive: true }),
     });
     setSession(null);
+    setAutomations([]);
+    setLogs([]);
     window.sessionStorage.removeItem("pulsewa_ui_snapshot");
     addToast({
       title: "Logged out",
@@ -198,6 +203,8 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
   const disconnectWhatsApp = React.useCallback(async () => {
     await fetch("/api/wa/disconnect", { method: "POST" });
     setSession(null);
+    setAutomations([]);
+    setLogs([]);
     window.sessionStorage.removeItem("pulsewa_ui_snapshot");
     addToast({
       title: "WhatsApp disconnected",
