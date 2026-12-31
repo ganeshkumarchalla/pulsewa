@@ -42,9 +42,15 @@ export default function AutomationsPage() {
                     <h2 className="text-sm font-semibold text-[#09090B] dark:text-[#eef4ff]">
                       {item.title}
                     </h2>
-                    <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-white/[0.08] text-xs font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff]">
-                      {item.scheduleTime} IST
-                    </span>
+                    <input
+                      type="time"
+                      value={item.scheduleTime}
+                      aria-label={`Schedule time for ${item.title}`}
+                      onChange={(e) =>
+                        saveAutomation({ ...item, scheduleTime: e.target.value })
+                      }
+                      className="h-7 px-2.5 rounded-full bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200/80 dark:border-white/[0.14] text-xs font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                    />
                   </div>
                   <p className="text-xs text-[#52525B] dark:text-[#a8bbe0]">
                     To: {item.recipientName} ({item.recipientPhone}) •{" "}
