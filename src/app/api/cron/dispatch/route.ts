@@ -32,6 +32,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const exactWindowOnly = searchParams.get("window") === "15m";
+
   const istNow = getIstNow();
   const todayDay = DAY_NAMES[istNow.getDay()];
   const todayDateStr = istNow.toISOString().split("T")[0];
@@ -41,7 +44,12 @@ export async function GET(request: Request) {
 
   for (const { automation, phoneNumberId, accessToken } of items) {
     if (!automation.activeDays.includes(todayDay)) continue;
-    if (!isWithin15MinWindow(automation.scheduleTime, istNow)) continue;
+    if (
+      exactWindowOnly &&
+      !isWithin15MinWindow(automation.scheduleTime, istNow)
+    ) {
+      continue;
+    }
     if (
       automation.lastSentAt &&
       automation.lastSentAt.startsWith(todayDateStr)
