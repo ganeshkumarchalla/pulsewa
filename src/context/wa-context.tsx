@@ -1,0 +1,271 @@
+"use client";
+
+import * as React from "react";
+import {
+  DeliveryLog,
+  ToastMessage,
+  WhatsAppAutomation,
+  WhatsAppSession,
+} from "@/types/whatsapp";
+import { ToastContainer } from "@/components/ui/Toast";
+
+interface WaContextValue {
+  theme: "dark" | "light";
+  toggleTheme: () => void;
+  session: WhatsAppSession | null;
+  loadingSession: boolean;
+  automations: WhatsAppAutomation[];
+  logs: DeliveryLog[];
+  connectWhatsApp: (input: {
+    phoneNumberId: string;
+    accessToken: string;
+    wabaId?: string;
+    displayName?: string;
+    phoneNumber?: string;
+  }) => Promise<boolean>;
+  disconnectWhatsApp: () => Promise<void>;
+  saveAutomation: (item: Partial<WhatsAppAutomation>) => Promise<boolean>;
+  deleteAutomation: (id: string) => Promise<void>;
+  sendNow: (input: {
+    automationId?: string;
+    recipientPhone: string;
+    recipientName?: string;
+    messageText: string;
+    attachmentName?: string;
+    attachmentUrl?: string;
+    attachmentType?: "image" | "document";
+  }) => Promise<boolean>;
+  addToast: (toast: Omit<ToastMessage, "id">) => void;
+}
+
+const WaContext = React.createContext<WaContextValue | null>(null);
+
+export function WaProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setTheme] = React.useState<"dark" | "light">("dark");
+  const [session, setSession] = React.useState<WhatsAppSession | null>(null);
+  const [loadingSession, setLoadingSession] = React.useState(true);
+  const [automations, setAutomations] = React.useState<WhatsAppAutomation[]>([]);
+  const [logs, setLogs] = React.useState<DeliveryLog[]>([]);
+  const [toasts, setToasts] = React.useState<ToastMessage[]>([]);
+
+  const dismissToast = React.useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const addToast = React.useCallback(
+    (toast: Omit<ToastMessage, "id">) => {
+      const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev, { ...toast, id }]);
+      setTimeout(() => dismissToast(id), 4000);
+    },
+    [dismissToast]
+  );
+
+  React.useEffect(() => {
+    const saved = window.localStorage.getItem("pulsewa_theme");
+    const initial = saved === "light" ? "light" : "dark";
+    setTheme(initial);
+    document.documentElement.classList.toggle("dark", initial === "dark");
+  }, []);
+
+  const toggleTheme = React.useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      window.localStorage.setItem("pulsewa_theme", next);
+      document.documentElement.classList.toggle("dark", next === "dark");
+      return next;
+    });
+  }, []);
+
+  const refreshAll = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/wa/session", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        authenticated: boolean;
+        session?: WhatsAppSession;
+        automations?: WhatsAppAutomation[];
+        logs?: DeliveryLog[];
+      };
+      if (data.authenticated && data.session) {
+        setSession(data.session);
+        setAutomations(data.automations || []);
+        setLogs(data.logs || []);
+      } else {
+        setSession(null);
+      }
+    } finally {
+      setLoadingSession(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
+
+  const connectWhatsApp = React.useCallback(
+    async (input: {
+      phoneNumberId: string;
+      accessToken: string;
+      wabaId?: string;
+      displayName?: string;
+      phoneNumber?: string;
+    }) => {
+      const res = await fetch("/api/wa/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        session?: WhatsAppSession;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.session) {
+        addToast({
+          title: "Connection failed",
+          description: data.error || "Check your WhatsApp Cloud API credentials.",
+          variant: "error",
+        });
+        return false;
+      }
+      await refreshAll();
+      addToast({
+        title: "WhatsApp connected",
+        description: `Session encrypted and saved for ${data.session.displayName}.`,
+        variant: "success",
+      });
+      return true;
+    },
+    [addToast, refreshAll]
+  );
+
+  const disconnectWhatsApp = React.useCallback(async () => {
+    await fetch("/api/wa/disconnect", { method: "POST" });
+    setSession(null);
+    addToast({
+      title: "WhatsApp disconnected",
+      description: "Token revoked. Your automations and delivery history remain saved.",
+      variant: "info",
+    });
+  }, [addToast]);
+
+  const saveAutomation = React.useCallback(
+    async (item: Partial<WhatsAppAutomation>) => {
+      const res = await fetch("/api/wa/automations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        automation?: WhatsAppAutomation;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.automation) {
+        addToast({
+          title: "Could not save schedule",
+          description: data.error || "Please check all fields.",
+          variant: "error",
+        });
+        return false;
+      }
+      setAutomations((prev) => {
+        const exists = prev.some((a) => a.id === data.automation!.id);
+        return exists
+          ? prev.map((a) => (a.id === data.automation!.id ? data.automation! : a))
+          : [data.automation!, ...prev];
+      });
+      addToast({
+        title: "Daily WhatsApp schedule saved",
+        description: `Scheduled for ${data.automation.scheduleTime} IST.`,
+        variant: "success",
+      });
+      return true;
+    },
+    [addToast]
+  );
+
+  const deleteAutomation = React.useCallback(
+    async (id: string) => {
+      await fetch(`/api/wa/automations?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      setAutomations((prev) => prev.filter((a) => a.id !== id));
+      addToast({
+        title: "Schedule removed",
+        variant: "info",
+      });
+    },
+    [addToast]
+  );
+
+  const sendNow = React.useCallback(
+    async (input: {
+      automationId?: string;
+      recipientPhone: string;
+      recipientName?: string;
+      messageText: string;
+      attachmentName?: string;
+      attachmentUrl?: string;
+      attachmentType?: "image" | "document";
+    }) => {
+      const res = await fetch("/api/wa/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        log?: DeliveryLog;
+        error?: string;
+      };
+      if (data.log) {
+        setLogs((prev) => [data.log!, ...prev]);
+      }
+      if (!res.ok || !data.ok) {
+        addToast({
+          title: "Send failed",
+          description: data.error || "WhatsApp API rejected the message.",
+          variant: "error",
+        });
+        return false;
+      }
+      addToast({
+        title: "WhatsApp message sent",
+        description: `Delivered to ${input.recipientName || input.recipientPhone}.`,
+        variant: "success",
+      });
+      return true;
+    },
+    [addToast]
+  );
+
+  return (
+    <WaContext.Provider
+      value={{
+        theme,
+        toggleTheme,
+        session,
+        loadingSession,
+        automations,
+        logs,
+        connectWhatsApp,
+        disconnectWhatsApp,
+        saveAutomation,
+        deleteAutomation,
+        sendNow,
+        addToast,
+      }}
+    >
+      {children}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </WaContext.Provider>
+  );
+}
+
+export function useWa() {
+  const ctx = React.useContext(WaContext);
+  if (!ctx) throw new Error("useWa must be used within WaProvider");
+  return ctx;
+}

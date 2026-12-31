@@ -1,0 +1,121 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  Clock,
+  History,
+  Settings,
+  Moon,
+  Sun,
+} from "lucide-react";
+import { useWa } from "@/context/wa-context";
+import { PulseWaLogo } from "@/components/ui/PulseWaLogo";
+
+const NAV_ITEMS = [
+  { href: "/dashboard", label: "Composer", icon: LayoutDashboard },
+  { href: "/automations", label: "Schedules", icon: Clock },
+  { href: "/history", label: "Logs", icon: History },
+  { href: "/settings", label: "Session", icon: Settings },
+];
+
+export default function AppShellLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { session, loadingSession, theme, toggleTheme } = useWa();
+
+  React.useEffect(() => {
+    if (!loadingSession && !session?.connected) {
+      router.replace("/");
+    }
+  }, [loadingSession, session, router]);
+
+  if (loadingSession || !session?.connected) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
+        Checking WhatsApp session...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col text-[var(--text-primary)]">
+      <header className="sticky top-0 z-20 h-15 border-b border-zinc-200/75 dark:border-white/[0.12] apple-glass">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6">
+            <Link href="/dashboard">
+              <PulseWaLogo size="sm" showWordmark />
+            </Link>
+            <nav className="hidden md:flex items-center gap-1">
+              {NAV_ITEMS.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-[#080d1a]"
+                        : "text-[#52525B] dark:text-[#a8bbe0] hover:text-[#09090B] dark:hover:text-white"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline-block text-xs text-[#52525B] dark:text-[#a8bbe0] tabular-nums">
+              {session.displayName} • {session.phoneNumber}
+            </span>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="apple-press h-8 w-8 rounded-full border border-zinc-200/80 dark:border-white/[0.14] bg-white/80 dark:bg-white/[0.06] text-[#52525B] dark:text-[#a8bbe0] flex items-center justify-center cursor-pointer"
+            >
+              {theme === "dark" ? (
+                <Sun className="h-3.5 w-3.5" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-10">
+        {children}
+      </main>
+
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200/80 dark:border-white/[0.1] apple-glass px-2 py-1.5 flex items-center justify-around">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap ${
+                active
+                  ? "text-teal-600 dark:text-[#8ed5ff]"
+                  : "text-[#71717A] dark:text-[#a8bbe0]"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
