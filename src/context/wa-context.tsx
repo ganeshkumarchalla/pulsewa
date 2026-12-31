@@ -316,7 +316,22 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
         error?: string;
       };
       if (data.log) {
-        setLogs((prev) => [data.log!, ...prev]);
+        setLogs((prev) => {
+          const next = [data.log!, ...prev];
+          try {
+            const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
+            if (raw) {
+              const snap = JSON.parse(raw);
+              window.sessionStorage.setItem(
+                "pulsewa_ui_snapshot",
+                JSON.stringify({ ...snap, logs: next })
+              );
+            }
+          } catch {
+            // Ignore storage error
+          }
+          return next;
+        });
       }
       if (!res.ok || !data.ok) {
         addToast({
