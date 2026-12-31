@@ -103,7 +103,7 @@ export default function AppShellLayout({
         {children}
       </main>
 
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200/80 dark:border-white/[0.1] apple-glass px-2 py-1.5 flex items-center justify-around">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200/80 dark:border-white/[0.1] apple-glass px-2 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+0.375rem)] flex items-center justify-around">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href;

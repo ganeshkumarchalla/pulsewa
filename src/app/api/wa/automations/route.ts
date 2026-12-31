@@ -1,77 +1,79 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import {
   deleteWaAutomation,
   listWaAutomations,
   upsertWaAutomation,
-  verifySessionCookie,
 } from "@/lib/supabase-wa";
+import {
+  buildEffectiveTargets,
+  getAuthenticatedAccountId,
+  sanitizeAttachmentUrl,
+  summarizeTargets,
+} from "@/lib/wa-helpers";
 import { WeekDay, WhatsAppAutomation } from "@/types/whatsapp";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const parsed = verifySessionCookie<{ accountId?: string }>(
-    cookieStore.get("pulsewa_session")?.value
-  );
-  if (!parsed?.accountId) {
+  const accountId = await getAuthenticatedAccountId();
+  if (!accountId) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
-  const automations = await listWaAutomations(parsed.accountId);
+  const automations = await listWaAutomations(accountId);
   return NextResponse.json({ ok: true, automations });
 }
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const parsed = verifySessionCookie<{ accountId?: string }>(
-      cookieStore.get("pulsewa_session")?.value
-    );
-    if (!parsed?.accountId) {
+    const accountId = await getAuthenticatedAccountId();
+    if (!accountId) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
     const body = (await request.json()) as Partial<WhatsAppAutomation>;
-    const targets = Array.isArray(body.targets) ? body.targets : [];
-    const recipientPhone =
-      body.recipientPhone?.trim() ||
-      targets.map((t) => t.name).join(", ") ||
-      "";
-    const recipientName =
-      body.recipientName?.trim() ||
-      (targets.length > 1
-        ? `${targets[0].name} +${targets.length - 1} more`
-        : targets[0]?.name || recipientPhone);
+    const targets = buildEffectiveTargets(
+      body.targets,
+      body.recipientPhone,
+      body.recipientName
+    );
+    const { recipientPhone, recipientName } = summarizeTargets(targets);
     const messageText = body.messageText?.trim() || "";
     const scheduleTime =
       body.scheduleTime && TIME_RE.test(body.scheduleTime)
         ? body.scheduleTime
         : "09:00";
 
-    if ((!recipientPhone && targets.length === 0) || !messageText) {
+    if (targets.length === 0 || !messageText) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Select at least one WhatsApp group or phone number and enter a message.",
+          error:
+            "Select at least one valid WhatsApp group or phone number and enter a message.",
         },
         { status: 400 }
       );
     }
 
+    // Prevent IDOR: only reuse body.id if it already belongs to this account
+    let safeId = `auto_${crypto.randomUUID()}`;
+    if (body.id) {
+      const owned = await listWaAutomations(accountId);
+      if (owned.some((a) => a.id === body.id)) {
+        safeId = body.id;
+      }
+    }
+
     const item: WhatsAppAutomation = {
-      id: body.id || `auto_${Date.now()}`,
-      accountId: parsed.accountId,
+      id: safeId,
+      accountId,
       title: body.title?.trim() || `Daily Update to ${recipientName}`,
       recipientPhone,
       recipientName,
       targets,
       messageText,
       attachmentName: body.attachmentName,
-      attachmentUrl:
-        body.attachmentUrl && body.attachmentUrl.startsWith("https://")
-          ? body.attachmentUrl
-          : undefined,
+      attachmentUrl: sanitizeAttachmentUrl(body.attachmentUrl),
       attachmentType: body.attachmentType,
       scheduleTime,
       timezone: "IST — Asia/Kolkata",
@@ -102,11 +104,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const cookieStore = await cookies();
-  const parsed = verifySessionCookie<{ accountId?: string }>(
-    cookieStore.get("pulsewa_session")?.value
-  );
-  if (!parsed?.accountId) {
+  const accountId = await getAuthenticatedAccountId();
+  if (!accountId) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
@@ -116,6 +115,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: false, error: "Missing automation id." }, { status: 400 });
   }
 
-  await deleteWaAutomation(id, parsed.accountId);
+  await deleteWaAutomation(id, accountId);
   return NextResponse.json({ ok: true });
 }

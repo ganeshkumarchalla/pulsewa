@@ -63,16 +63,16 @@ export default function LandingPage() {
       </header>
 
       <main className="flex-1 flex items-center">
-        <div className="max-w-5xl w-full mx-auto px-5 sm:px-8 py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 lg:gap-14 items-center">
             <div
               style={{ "--stagger": 0 } as React.CSSProperties}
-              className="stagger-in lg:col-span-6 space-y-4"
+              className="stagger-in lg:col-span-6 space-y-2.5 sm:space-y-4"
             >
-              <h1 className="text-4xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.08] text-[#09090B] dark:text-[#eef4ff]">
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.08] text-[#09090B] dark:text-zinc-100">
                 Automate every WhatsApp update.
               </h1>
-              <p className="text-[15px] sm:text-base text-[#52525B] dark:text-[#a8bbe0] leading-relaxed max-w-[46ch]">
+              <p className="text-sm sm:text-base text-[#52525B] dark:text-zinc-400 leading-relaxed max-w-[46ch]">
                 Connect your WhatsApp number once, type your message, attach your files, and send automatically every day at your chosen time.
               </p>
             </div>
@@ -82,7 +82,7 @@ export default function LandingPage() {
               className="stagger-in lg:col-span-6 lg:max-w-[420px] lg:ml-auto w-full"
             >
               {needsDeviceLink && session ? (
-                <div className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-5">
+                <div className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-zinc-100">
                       Link Your WhatsApp
@@ -97,7 +97,7 @@ export default function LandingPage() {
                       <span className="text-[11px] uppercase tracking-wider text-[#71717A] dark:text-zinc-400 block">
                         8-Digit Pairing Code
                       </span>
-                      <code className="text-2xl font-mono font-bold tracking-[0.22em] text-[#09090B] dark:text-white">
+                      <code className="text-xl sm:text-2xl font-mono font-bold tracking-[0.16em] sm:tracking-[0.22em] text-[#09090B] dark:text-white">
                         {session.pairingCode}
                       </code>
                     </div>
@@ -145,7 +145,7 @@ export default function LandingPage() {
               ) : (
                 <form
                   onSubmit={handleConnect}
-                  className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-5"
+                  className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5"
                 >
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-[#eef4ff]">

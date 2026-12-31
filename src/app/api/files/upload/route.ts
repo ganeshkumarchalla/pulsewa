@@ -1,19 +1,13 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import {
-  uploadFileToSupabaseStorage,
-  verifySessionCookie,
-} from "@/lib/supabase-wa";
+import { uploadFileToSupabaseStorage } from "@/lib/supabase-wa";
+import { getAuthenticatedAccountId } from "@/lib/wa-helpers";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const parsed = verifySessionCookie<{ accountId?: string }>(
-      cookieStore.get("pulsewa_session")?.value
-    );
-    if (!parsed?.accountId) {
+    const accountId = await getAuthenticatedAccountId();
+    if (!accountId) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 

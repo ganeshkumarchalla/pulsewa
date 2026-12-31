@@ -48,7 +48,7 @@ export function TimeSelect({
     : "h-10 px-3 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-[#1c1c21] text-sm font-mono tabular-nums text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30 cursor-pointer";
 
   return (
-    <div className="inline-flex items-center gap-1.5">
+    <div className="inline-flex flex-wrap items-center gap-1.5">
       <select
         aria-label="Hour"
         value={hour12}

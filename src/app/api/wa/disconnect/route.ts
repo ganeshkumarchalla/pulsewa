@@ -1,20 +1,20 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { softRevokeWaSession, verifySessionCookie } from "@/lib/supabase-wa";
+import { softRevokeWaSession } from "@/lib/supabase-wa";
+import { getAuthenticatedAccountId } from "@/lib/wa-helpers";
 import { disconnectWorkerSession } from "@/lib/wa-worker-client";
 
 export async function POST() {
-  const cookieStore = await cookies();
-  const raw = cookieStore.get("pulsewa_session")?.value;
-  const parsed = verifySessionCookie<{ accountId?: string }>(raw);
+  const accountId = await getAuthenticatedAccountId();
 
-  if (parsed?.accountId) {
+  if (accountId) {
     await Promise.all([
-      softRevokeWaSession(parsed.accountId),
-      disconnectWorkerSession(parsed.accountId),
+      softRevokeWaSession(accountId),
+      disconnectWorkerSession(accountId),
     ]);
   }
 
+  const cookieStore = await cookies();
   cookieStore.delete("pulsewa_session");
   return NextResponse.json({ ok: true });
 }

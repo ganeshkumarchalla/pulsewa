@@ -429,13 +429,14 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-zinc-100 dark:border-white/[0.08]">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-zinc-100 dark:border-white/[0.08]">
             <Button
               variant="secondary"
               size="md"
               loading={sending}
               disabled={!hasTargets || !messageText}
               onClick={handleSendNow}
+              className="w-full sm:w-auto"
             >
               <Send className="h-3.5 w-3.5" />
               <span>Send Now</span>
@@ -446,6 +447,7 @@ export default function DashboardPage() {
               loading={saving}
               disabled={!hasTargets || !messageText}
               onClick={handleSaveSchedule}
+              className="w-full sm:w-auto"
             >
               <CalendarClock className="h-3.5 w-3.5" />
               <span>Save Daily Schedule</span>

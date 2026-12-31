@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
@@ -7,8 +8,8 @@ import {
   listWaAutomations,
   signSessionCookie,
   upsertWaSession,
-  verifySessionCookie,
 } from "@/lib/supabase-wa";
+import { getAuthenticatedAccountId } from "@/lib/wa-helpers";
 import {
   connectWorkerSession,
   getWorkerSessionStatus,
@@ -17,19 +18,17 @@ import {
 import { normalizePhone } from "@/lib/whatsapp-cloud";
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const raw = cookieStore.get("pulsewa_session")?.value;
-  const parsed = verifySessionCookie<{ accountId?: string }>(raw);
+  const accountId = await getAuthenticatedAccountId();
 
-  if (!parsed?.accountId) {
+  if (!accountId) {
     return NextResponse.json({ authenticated: false });
   }
 
   let [dbSession, automations, logs, worker] = await Promise.all([
-    getWaSession(parsed.accountId),
-    listWaAutomations(parsed.accountId),
-    listDeliveryLogs(parsed.accountId),
-    getWorkerSessionStatus(parsed.accountId),
+    getWaSession(accountId),
+    listWaAutomations(accountId),
+    listDeliveryLogs(accountId),
+    getWorkerSessionStatus(accountId),
   ]);
 
   if (!dbSession || dbSession.revoked_at) {
@@ -92,7 +91,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const accountId = `wa_${normalized}`;
+    const existingAccountId = await getAuthenticatedAccountId();
+    const accountId =
+      existingAccountId && existingAccountId.startsWith(`wa_${normalized}_`)
+        ? existingAccountId
+        : `wa_${normalized}_${crypto.randomBytes(6).toString("hex")}`;
     const displayName = body.displayName?.trim() || rawPhone;
     const phoneNumberId =
       process.env.META_WHATSAPP_PHONE_NUMBER_ID || normalized;

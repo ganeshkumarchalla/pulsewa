@@ -106,7 +106,7 @@ async function startBaileysSession(accountId, phoneNumber) {
   const entry = {
     accountId,
     phoneNumber,
-    status: state.creds?.registered ? "connected" : "pairing",
+    status: state.creds?.registered ? "connecting" : "pairing",
     pairingCode: undefined,
     qrDataUrl: undefined,
     waName: state.creds?.me?.name,
@@ -180,18 +180,26 @@ async function startBaileysSession(accountId, phoneNumber) {
 }
 
 async function sendToTargets(entry, { targets, messageText, attachmentUrl, attachmentName, attachmentType }) {
+  const allowedPrefix = SUPABASE_URL
+    ? `${SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/pulsewa-files/`
+    : "";
+  const safeAttachmentUrl =
+    typeof attachmentUrl === "string" && allowedPrefix && attachmentUrl.startsWith(allowedPrefix)
+      ? attachmentUrl
+      : undefined;
+
   const results = [];
   for (const target of targets) {
     try {
       let sent;
-      if (attachmentUrl && attachmentType === "image") {
+      if (safeAttachmentUrl && attachmentType === "image") {
         sent = await entry.sock.sendMessage(target.jid, {
-          image: { url: attachmentUrl },
+          image: { url: safeAttachmentUrl },
           caption: messageText,
         });
-      } else if (attachmentUrl) {
+      } else if (safeAttachmentUrl) {
         sent = await entry.sock.sendMessage(target.jid, {
-          document: { url: attachmentUrl },
+          document: { url: safeAttachmentUrl },
           fileName: attachmentName || "attachment",
           caption: messageText,
         });
@@ -220,7 +228,8 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
   while (
     Date.now() < deadline &&
     entry.status !== "connected" &&
-    (!entry.pairingCode || !entry.qrDataUrl)
+    !entry.pairingCode &&
+    !entry.qrDataUrl
   ) {
     await new Promise((r) => setTimeout(r, 250));
   }

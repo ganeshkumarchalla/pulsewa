@@ -82,6 +82,7 @@ export default function AutomationsPage() {
                         automationId: item.id,
                         recipientPhone: item.recipientPhone,
                         recipientName: item.recipientName,
+                        targets: item.targets,
                         messageText: item.messageText,
                         attachmentName: item.attachmentName,
                         attachmentUrl: item.attachmentUrl,

@@ -1,12 +1,19 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
   listDueAutomationsWithSessions,
   recordDeliveryLog,
   upsertWaAutomation,
 } from "@/lib/supabase-wa";
-import { normalizePhone, sendWhatsAppMessage } from "@/lib/whatsapp-cloud";
+import {
+  buildEffectiveTargets,
+  getIstDateString,
+  sanitizeAttachmentUrl,
+  timingSafeBearerMatch,
+} from "@/lib/wa-helpers";
+import { sendWhatsAppMessage } from "@/lib/whatsapp-cloud";
 import { isWorkerConfigured, sendViaWorker } from "@/lib/wa-worker-client";
-import { WeekDay, WhatsAppTarget } from "@/types/whatsapp";
+import { WeekDay } from "@/types/whatsapp";
 
 function getIstNow() {
   const now = new Date();
@@ -27,9 +34,7 @@ function isWithin15MinWindow(scheduleHHMM: string, istNow: Date): boolean {
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+  if (!timingSafeBearerMatch(authHeader, process.env.CRON_SECRET)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
@@ -38,7 +43,7 @@ export async function GET(request: Request) {
 
   const istNow = getIstNow();
   const todayDay = DAY_NAMES[istNow.getDay()];
-  const todayDateStr = istNow.toISOString().split("T")[0];
+  const todayIstDate = getIstDateString(new Date());
 
   const items = await listDueAutomationsWithSessions();
   let dispatched = 0;
@@ -53,35 +58,32 @@ export async function GET(request: Request) {
     }
     if (
       automation.lastSentAt &&
-      automation.lastSentAt.startsWith(todayDateStr)
+      getIstDateString(new Date(automation.lastSentAt)) === todayIstDate
     ) {
       continue;
     }
 
+    const safeAttachmentUrl = sanitizeAttachmentUrl(automation.attachmentUrl);
+
     if (isWorkerConfigured()) {
-      const effectiveTargets: WhatsAppTarget[] =
-        automation.targets && automation.targets.length > 0
-          ? automation.targets
-          : [
-              {
-                id: `num_${normalizePhone(automation.recipientPhone)}`,
-                type: "number",
-                name: automation.recipientName || automation.recipientPhone,
-                jid: `${normalizePhone(automation.recipientPhone)}@s.whatsapp.net`,
-              },
-            ];
+      const effectiveTargets = buildEffectiveTargets(
+        automation.targets,
+        automation.recipientPhone,
+        automation.recipientName
+      );
+      if (effectiveTargets.length === 0) continue;
 
       const workerRes = await sendViaWorker({
         accountId: automation.accountId,
         targets: effectiveTargets,
         messageText: automation.messageText,
-        attachmentUrl: automation.attachmentUrl,
+        attachmentUrl: safeAttachmentUrl,
         attachmentName: automation.attachmentName,
         attachmentType: automation.attachmentType,
       });
 
       await recordDeliveryLog({
-        id: `log_${Date.now()}_${automation.id}`,
+        id: `log_${crypto.randomUUID()}`,
         accountId: automation.accountId,
         automationId: automation.id,
         recipientPhone: automation.recipientPhone,
