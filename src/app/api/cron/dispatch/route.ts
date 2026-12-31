@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
+  claimAutomationForToday,
   listDueAutomationsWithSessions,
   recordDeliveryLog,
   touchWaSessionActivity,
-  upsertWaAutomation,
 } from "@/lib/supabase-wa";
 import {
   buildEffectiveTargets,
@@ -48,6 +48,8 @@ export async function GET(request: Request) {
   const istNow = getIstNow();
   const todayDay = DAY_NAMES[istNow.getDay()];
   const todayIstDate = getIstDateString(new Date());
+  // 00:00:00 IST in UTC = todayIstDate T00:00:00+05:30
+  const istDayStartUtcIso = new Date(`${todayIstDate}T00:00:00+05:30`).toISOString();
 
   const items = await listDueAutomationsWithSessions();
   let dispatched = 0;
@@ -66,6 +68,10 @@ export async function GET(request: Request) {
     ) {
       continue;
     }
+
+    // Atomic Postgres claim before sending — guarantees zero duplicate daily sends
+    const claimed = await claimAutomationForToday(automation.id, istDayStartUtcIso);
+    if (!claimed) continue;
 
     const safeAttachmentUrl = sanitizeAttachmentUrl(automation.attachmentUrl);
 
@@ -101,13 +107,7 @@ export async function GET(request: Request) {
 
       if (workerRes.ok) {
         dispatched += 1;
-        await Promise.all([
-          touchWaSessionActivity(automation.accountId),
-          upsertWaAutomation({
-            ...automation,
-            lastSentAt: new Date().toISOString(),
-          }),
-        ]);
+        await touchWaSessionActivity(automation.accountId);
       }
       continue;
     }
@@ -144,10 +144,7 @@ export async function GET(request: Request) {
 
     if (res.ok) {
       dispatched += 1;
-      await upsertWaAutomation({
-        ...automation,
-        lastSentAt: new Date().toISOString(),
-      });
+      await touchWaSessionActivity(automation.accountId);
     }
   }
 

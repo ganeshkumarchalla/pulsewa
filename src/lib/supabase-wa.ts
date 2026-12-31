@@ -365,6 +365,34 @@ export async function deleteWaAutomation(
   return res.ok;
 }
 
+export async function claimAutomationForToday(
+  id: string,
+  istDayStartUtcIso: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !id) return false;
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/pulsewa_automations?id=eq.${encodeURIComponent(
+      id
+    )}&enabled=eq.true&or=(last_sent_at.is.null,last_sent_at.lt.${encodeURIComponent(
+      istDayStartUtcIso
+    )})`,
+    {
+      method: "PATCH",
+      headers: {
+        ...getHeaders(),
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify({
+        last_sent_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }),
+    }
+  );
+  if (!res.ok) return false;
+  const updated = (await res.json()) as unknown[];
+  return Array.isArray(updated) && updated.length > 0;
+}
+
 export async function listDueAutomationsWithSessions(): Promise<
   {
     automation: WhatsAppAutomation;
