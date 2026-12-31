@@ -99,7 +99,7 @@ export async function GET(request: Request) {
         pairingCode: worker?.pairingCode,
         qrDataUrl: worker?.qrDataUrl,
         groups: worker?.groups || [],
-        contacts: [],
+        contacts: worker?.contacts || [],
       },
       automations,
       logs,
@@ -246,7 +246,7 @@ export async function POST(request: Request) {
           pairingCode: worker?.pairingCode,
           qrDataUrl: worker?.qrDataUrl,
           groups: worker?.groups || [],
-          contacts: [],
+          contacts: worker?.contacts || [],
         },
       },
       { headers: { "Cache-Control": "private, no-store, max-age=0" } }

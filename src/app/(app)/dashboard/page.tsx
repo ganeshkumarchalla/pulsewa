@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { TimeSelect, formatTime12h } from "@/components/ui/TimeSelect";
 import {
   WeekDay,
+  WhatsAppContact,
   WhatsAppGroup,
   WhatsAppTarget,
 } from "@/types/whatsapp";
@@ -34,12 +35,14 @@ export default function DashboardPage() {
   } = useWa();
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [syncingGroups, setSyncingGroups] = React.useState(false);
+  const [syncingContacts, setSyncingContacts] = React.useState(false);
 
   const [title, setTitle] = React.useState("");
   const [recipientName, setRecipientName] = React.useState("");
   const [recipientPhone, setRecipientPhone] = React.useState("");
   const [selectedTargets, setSelectedTargets] = React.useState<WhatsAppTarget[]>([]);
   const [groupQuery, setGroupQuery] = React.useState("");
+  const [contactQuery, setContactQuery] = React.useState("");
   const [messageText, setMessageText] = React.useState("");
   const [scheduleTime, setScheduleTime] = React.useState("09:00");
   const [activeDays, setActiveDays] = React.useState<WeekDay[]>(WEEK_DAYS);
@@ -63,6 +66,7 @@ export default function DashboardPage() {
       setRecipientPhone("");
       setSelectedTargets([]);
       setGroupQuery("");
+      setContactQuery("");
       setMessageText("");
       setAttachmentName(undefined);
       setAttachmentUrl(undefined);
@@ -221,6 +225,22 @@ export default function DashboardPage() {
     );
   };
 
+  const toggleContactTarget = (contact: WhatsAppContact) => {
+    setSelectedTargets((prev) =>
+      prev.some((t) => t.jid === contact.jid)
+        ? prev.filter((t) => t.jid !== contact.jid)
+        : [
+            ...prev,
+            {
+              id: `num_${contact.jid}`,
+              type: "number",
+              name: contact.name,
+              jid: contact.jid,
+            },
+          ]
+    );
+  };
+
   const removeTarget = (jid: string) => {
     setSelectedTargets((prev) => prev.filter((t) => t.jid !== jid));
   };
@@ -292,6 +312,11 @@ export default function DashboardPage() {
 
   const filteredGroups = (session?.groups || []).filter((g) =>
     g.name.toLowerCase().includes(groupQuery.trim().toLowerCase())
+  );
+  const filteredContacts = (session?.contacts || []).filter(
+    (c) =>
+      c.name.toLowerCase().includes(contactQuery.trim().toLowerCase()) ||
+      c.phone.includes(contactQuery.trim())
   );
   const hasTargets =
     selectedTargets.length > 0 || normalizeMobileDigits(recipientPhone).length >= 10;
@@ -456,6 +481,70 @@ export default function DashboardPage() {
               ) : (
                 <p className="text-xs text-[var(--text-muted)]">
                   No WhatsApp groups found on this account.
+                </p>
+              )}
+            </div>
+
+            {/* Account Contacts Row (strictly isolated to this WhatsApp account) */}
+            <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  Your Contacts
+                  {(session?.contacts?.length || 0) > 0
+                    ? ` (${session?.contacts?.length})`
+                    : ""}
+                </span>
+                <div className="flex items-center gap-2">
+                  {(session?.contacts?.length || 0) > 0 && (
+                    <input
+                      type="text"
+                      value={contactQuery}
+                      onChange={(e) => setContactQuery(e.target.value)}
+                      placeholder="Filter contacts"
+                      className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setSyncingContacts(true);
+                      await refreshSession(true);
+                      setSyncingContacts(false);
+                    }}
+                    className="h-7 px-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${syncingContacts ? "animate-spin" : ""}`}
+                    />
+                    <span>Sync</span>
+                  </button>
+                </div>
+              </div>
+              {filteredContacts.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                  {filteredContacts.map((c) => {
+                    const active = selectedTargets.some((t) => t.jid === c.jid);
+                    return (
+                      <button
+                        key={c.jid}
+                        type="button"
+                        onClick={() => toggleContactTarget(c)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[var(--text-primary)] text-[var(--bg)]"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {c.name !== c.phone ? `${c.name} (${c.phone})` : c.phone}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {(session?.contacts?.length || 0) > 0
+                    ? "No contacts match your filter."
+                    : "Your WhatsApp contacts appear here as they sync, or add any number above."}
                 </p>
               )}
             </div>

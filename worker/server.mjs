@@ -112,23 +112,6 @@ async function refreshGroups(entry) {
     groups.sort((a, b) => a.name.localeCompare(b.name));
     entry.groups = groups;
 
-    if (typeof entry.addContacts === "function") {
-      const participants = [];
-      for (const g of allGroups) {
-        if (!Array.isArray(g.participants)) continue;
-        for (const p of g.participants) {
-          if (p?.id && p.id.endsWith("@s.whatsapp.net")) {
-            participants.push({
-              id: p.id,
-              name: p.name,
-              notify: p.notify,
-            });
-          }
-        }
-      }
-      entry.addContacts(participants);
-    }
-
     await syncAuthStatusToSupabase(entry.accountId, entry);
     return groups;
   } catch {
@@ -394,6 +377,26 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       }
     }
     if (connection === "open") {
+      const actualJid = sock.user?.id || entry.waJid || "";
+      const actualDigits = actualJid.split(":")[0].split("@")[0].replace(/[^\d]/g, "");
+      const accountMatch = /^wa_(\d{10,15})_/.exec(accountId);
+      const expectedDigits = accountMatch ? accountMatch[1] : "";
+
+      // Enforce strict 1:1 isolation: reject if scanned with a different WhatsApp phone
+      if (expectedDigits && actualDigits && actualDigits !== expectedDigits) {
+        console.warn(
+          `Mismatched phone link for ${accountId}: expected ${expectedDigits}, got ${actualDigits}`
+        );
+        entry.status = "disconnected";
+        entry.pairingCode = undefined;
+        entry.qrDataUrl = undefined;
+        await sock.logout().catch(() => null);
+        fs.rmSync(dir, { recursive: true, force: true });
+        sessions.delete(accountId);
+        await syncAuthStatusToSupabase(accountId, entry);
+        return;
+      }
+
       const wasFirstLink = !isPaired && !entry.sentWelcomeConfirm;
       entry.status = "connected";
       entry.pairingCode = undefined;
@@ -402,7 +405,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       if (rawName && rawName !== "~") {
         entry.waName = rawName;
       }
-      entry.waJid = sock.user?.id || entry.waJid;
+      entry.waJid = actualJid;
       if (wasFirstLink && entry.waJid) {
         entry.sentWelcomeConfirm = true;
         const selfJid = `${entry.waJid.split(":")[0].split("@")[0]}@s.whatsapp.net`;
@@ -552,8 +555,18 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
   return results;
 }
 
-function getSortedContacts() {
-  return [];
+function getSortedContacts(entry) {
+  if (!entry?.contactsMap) return [];
+  const selfDigits = (entry.waJid || "").split(":")[0].split("@")[0];
+  return Array.from(entry.contactsMap.values())
+    .filter((c) => c.phone.replace(/[^\d]/g, "") !== selfDigits)
+    .sort((a, b) => {
+      const aNamed = a.name !== a.phone ? 0 : 1;
+      const bNamed = b.name !== b.phone ? 0 : 1;
+      if (aNamed !== bNamed) return aNamed - bNamed;
+      return a.name.localeCompare(b.name);
+    })
+    .slice(0, 300);
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
