@@ -107,10 +107,11 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   const { state, saveCreds } = await useMultiFileAuthState(dir);
   const { version } = await fetchLatestBaileysVersion();
 
+  const isPaired = Boolean(state.creds?.registered || state.creds?.me?.id);
   const entry = {
     accountId,
     phoneNumber,
-    status: state.creds?.registered ? "connecting" : "pairing",
+    status: isPaired ? "connecting" : "pairing",
     pairingCode: undefined,
     qrDataUrl: undefined,
     waName: state.creds?.me?.name,
@@ -133,13 +134,13 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
 
   sock.ev.on("creds.update", saveCreds);
 
-  if (!state.creds?.registered && phoneNumber) {
+  if (!isPaired && phoneNumber) {
     let digits = String(phoneNumber).replace(/[^\d]/g, "");
     if (digits.length === 10) digits = `91${digits}`;
     if (digits.length >= 11) {
       setTimeout(async () => {
         try {
-          if (!sock.authState.creds.registered) {
+          if (!sock.authState.creds.registered && !sock.authState.creds.me?.id) {
             const code = await sock.requestPairingCode(digits);
             entry.pairingCode = code;
             await syncAuthStatusToSupabase(accountId, entry);
@@ -178,12 +179,13 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
         await syncAuthStatusToSupabase(accountId, entry);
       } else if (
         code === DisconnectReason.restartRequired ||
-        sock.authState.creds.registered
+        sock.authState.creds.registered ||
+        sock.authState.creds.me?.id
       ) {
         entry.status = "connecting";
         setTimeout(
           () => startBaileysSession(accountId, phoneNumber, { force: true }),
-          code === DisconnectReason.restartRequired ? 250 : 2000
+          code === DisconnectReason.restartRequired ? 250 : 1500
         );
       } else {
         // Keep the last code/QR visible without spamming new codes until user retries
