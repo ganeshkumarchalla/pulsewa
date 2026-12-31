@@ -37,6 +37,7 @@ export async function connectWorkerSession(input: {
       headers: workerHeaders(),
       body: JSON.stringify(input),
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return null;
     return (await res.json()) as WorkerStatusResponse;
@@ -55,6 +56,7 @@ export async function getWorkerSessionStatus(
       {
         headers: workerHeaders(),
         cache: "no-store",
+        signal: AbortSignal.timeout(8000),
       }
     );
     if (!res.ok) return null;
@@ -71,6 +73,7 @@ export async function disconnectWorkerSession(accountId: string): Promise<void> 
     {
       method: "POST",
       headers: workerHeaders(),
+      signal: AbortSignal.timeout(8000),
     }
   ).catch(() => null);
 }
@@ -103,6 +106,7 @@ export async function sendViaWorker(input: {
           attachmentName: input.attachmentName,
           attachmentType: input.attachmentType,
         }),
+        signal: AbortSignal.timeout(20000),
       }
     );
     const data = (await res.json()) as {

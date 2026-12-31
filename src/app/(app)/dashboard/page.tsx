@@ -88,12 +88,17 @@ export default function DashboardPage() {
     }
   };
 
+  const normalizeMobileDigits = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, "");
+    return digits.length === 10 ? `91${digits}` : digits;
+  };
+
   const addNumberTarget = () => {
-    const digits = recipientPhone.replace(/[^\d]/g, "");
-    if (digits.length < 8 || digits.length > 15) {
+    const digits = normalizeMobileDigits(recipientPhone);
+    if (digits.length < 10 || digits.length > 15) {
       addToast({
         title: "Enter a valid number",
-        description: "Include country code, e.g. +919876543210",
+        description: "Enter a 10-digit number or include country code, e.g. +91 98765 43210",
         variant: "error",
       });
       return;
@@ -105,7 +110,7 @@ export default function DashboardPage() {
       {
         id: `num_${digits}`,
         type: "number",
-        name: recipientName.trim() || recipientPhone.trim(),
+        name: recipientName.trim() || `+${digits}`,
         jid,
       },
     ]);
@@ -151,13 +156,13 @@ export default function DashboardPage() {
 
   const buildEffectiveTargets = (): WhatsAppTarget[] => {
     if (selectedTargets.length > 0) return selectedTargets;
-    const digits = recipientPhone.replace(/[^\d]/g, "");
-    if (digits.length >= 8) {
+    const digits = normalizeMobileDigits(recipientPhone);
+    if (digits.length >= 10 && digits.length <= 15) {
       return [
         {
           id: `num_${digits}`,
           type: "number",
-          name: recipientName.trim() || recipientPhone.trim(),
+          name: recipientName.trim() || `+${digits}`,
           jid: `${digits}@s.whatsapp.net`,
         },
       ];

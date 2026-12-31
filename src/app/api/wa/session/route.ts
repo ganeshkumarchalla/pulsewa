@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
+  findActiveSessionByPhone,
   getWaSession,
   isSupabaseConfigured,
   listDeliveryLogs,
@@ -10,13 +11,17 @@ import {
   softRevokeWaSession,
   upsertWaSession,
 } from "@/lib/supabase-wa";
-import { getAuthenticatedAccountId } from "@/lib/wa-helpers";
+import {
+  getAuthenticatedAccountId,
+  INACTIVITY_EXPIRY_MS,
+  normalizeWhatsAppDigits,
+} from "@/lib/wa-helpers";
 import {
   connectWorkerSession,
+  disconnectWorkerSession,
   getWorkerSessionStatus,
   isWorkerConfigured,
 } from "@/lib/wa-worker-client";
-import { normalizePhone } from "@/lib/whatsapp-cloud";
 
 export async function GET() {
   const accountId = await getAuthenticatedAccountId();
@@ -36,18 +41,18 @@ export async function GET() {
     return NextResponse.json({ authenticated: false });
   }
 
-  // Dissolve session only if automations are stopped/disabled for 5+ days
-  const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
-  const hasActiveAutomation = automations.some((a) => a.enabled);
+  // Dissolve session ONLY when no messages were sent from this webapp for 5+ days
+  const lastDeliveredLog = logs.find((l) => l.status === "Delivered");
   const lastActivityMs = new Date(
-    dbSession.connected_at || Date.now()
+    lastDeliveredLog?.sentAt || dbSession.connected_at || Date.now()
   ).getTime();
-  const inactiveOver5Days =
-    Date.now() - new Date(dbSession.expires_at).getTime() > 0 &&
-    Date.now() - lastActivityMs > FIVE_DAYS_MS;
+  const rollingExpiryMs = lastActivityMs + INACTIVITY_EXPIRY_MS;
 
-  if (!hasActiveAutomation && inactiveOver5Days) {
-    await softRevokeWaSession(accountId);
+  if (Date.now() > rollingExpiryMs) {
+    await Promise.all([
+      softRevokeWaSession(accountId),
+      disconnectWorkerSession(accountId),
+    ]);
     return NextResponse.json({ authenticated: false });
   }
 
@@ -79,7 +84,7 @@ export async function GET() {
       phoneNumberId: dbSession.phone_number_id,
       connected: true,
       connectedAt: dbSession.connected_at,
-      expiresAt: dbSession.expires_at,
+      expiresAt: new Date(rollingExpiryMs).toISOString(),
       workerConfigured: isWorkerConfigured(),
       workerStatus: worker?.status || "disconnected",
       pairingCode: worker?.pairingCode,
@@ -100,20 +105,33 @@ export async function POST(request: Request) {
     };
 
     const rawPhone = body.phoneNumber?.trim() || "";
-    const normalized = normalizePhone(rawPhone);
-    if (normalized.length < 8 || normalized.length > 15) {
+    const normalized = normalizeWhatsAppDigits(rawPhone);
+    if (normalized.length < 10 || normalized.length > 15) {
       return NextResponse.json(
-        { ok: false, error: "Enter a valid mobile number with country code." },
+        { ok: false, error: "Enter a valid mobile number (e.g. +91 98765 43210)." },
         { status: 400 }
       );
     }
 
     const existingAccountId = await getAuthenticatedAccountId();
+    const savedByPhone = await findActiveSessionByPhone(normalized);
+    let reusedAccountId: string | null = null;
+    if (savedByPhone) {
+      const existingWorker = await getWorkerSessionStatus(savedByPhone.account_id);
+      if (existingWorker?.status === "connected") {
+        reusedAccountId = savedByPhone.account_id;
+      }
+    }
+
     const accountId =
-      existingAccountId && existingAccountId.startsWith(`wa_${normalized}_`)
+      reusedAccountId ||
+      (existingAccountId && existingAccountId.startsWith(`wa_${normalized}_`)
         ? existingAccountId
-        : `wa_${normalized}_${crypto.randomBytes(6).toString("hex")}`;
-    const displayName = body.displayName?.trim() || rawPhone;
+        : `wa_${normalized}_${crypto.randomBytes(6).toString("hex")}`);
+    const displayName =
+      body.displayName?.trim() ||
+      (reusedAccountId ? savedByPhone?.display_name : undefined) ||
+      rawPhone;
     const phoneNumberId =
       process.env.META_WHATSAPP_PHONE_NUMBER_ID || normalized;
     const platformToken =
@@ -164,7 +182,7 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 24 * 60 * 60,
+      maxAge: 365 * 24 * 60 * 60,
     });
 
     return NextResponse.json({

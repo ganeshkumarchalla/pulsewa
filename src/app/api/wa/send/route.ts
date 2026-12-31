@@ -1,6 +1,10 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { getWaSession, recordDeliveryLog } from "@/lib/supabase-wa";
+import {
+  getWaSession,
+  recordDeliveryLog,
+  touchWaSessionActivity,
+} from "@/lib/supabase-wa";
 import {
   buildEffectiveTargets,
   getAuthenticatedAccountId,
@@ -86,13 +90,17 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             ok: false,
-            error: workerRes.error || "Failed to send via linked WhatsApp.",
+            error:
+              workerRes.error ||
+              workerRes.results?.find((r) => !r.ok)?.error ||
+              "Failed to send via linked WhatsApp.",
             log: logEntry,
           },
           { status: 502 }
         );
       }
 
+      await touchWaSessionActivity(accountId);
       return NextResponse.json({ ok: true, log: logEntry });
     }
 
@@ -147,6 +155,7 @@ export async function POST(request: Request) {
       );
     }
 
+    await touchWaSessionActivity(accountId);
     return NextResponse.json({ ok: true, log: logEntry });
   } catch {
     return NextResponse.json(

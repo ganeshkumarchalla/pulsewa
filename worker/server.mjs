@@ -177,7 +177,15 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
-      entry.qrDataUrl = await QRCode.toDataURL(qr).catch(() => undefined);
+      entry.qrDataUrl = await QRCode.toDataURL(qr, {
+        width: 320,
+        margin: 4,
+        errorCorrectionLevel: "M",
+        color: {
+          dark: "#000000",
+          light: "#FFFFFF",
+        },
+      }).catch(() => undefined);
       entry.status = "pairing";
       await syncAuthStatusToSupabase(accountId, entry);
     }
@@ -219,6 +227,28 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   return entry;
 }
 
+async function resolveTargetJid(sock, rawJid) {
+  if (typeof rawJid !== "string") return null;
+  const trimmed = rawJid.trim();
+  if (/^\d{10,25}(-\d+)?@g\.us$/.test(trimmed)) {
+    return trimmed;
+  }
+  const userMatch = /^(\d{8,15})@s\.whatsapp\.net$/.exec(trimmed);
+  if (!userMatch) return null;
+  let digits = userMatch[1];
+  if (digits.length === 10) digits = `91${digits}`;
+  try {
+    const check = await sock.onWhatsApp(digits);
+    const match = Array.isArray(check) ? check.find((c) => c?.exists) : null;
+    if (!match?.jid) {
+      return { error: `+${digits} is not registered on WhatsApp.` };
+    }
+    return match.jid;
+  } catch {
+    return `${digits}@s.whatsapp.net`;
+  }
+}
+
 async function sendToTargets(entry, { targets, messageText, attachmentUrl, attachmentName, attachmentType }) {
   const allowedPrefix = SUPABASE_URL
     ? `${SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/pulsewa-files/`
@@ -231,22 +261,34 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
   const results = [];
   for (const target of targets) {
     try {
+      const resolved = await resolveTargetJid(entry.sock, target.jid);
+      if (!resolved || typeof resolved !== "string") {
+        results.push({
+          jid: target.jid,
+          ok: false,
+          error:
+            (resolved && resolved.error) ||
+            "Invalid WhatsApp number or group JID.",
+        });
+        continue;
+      }
+
       let sent;
       if (safeAttachmentUrl && attachmentType === "image") {
-        sent = await entry.sock.sendMessage(target.jid, {
+        sent = await entry.sock.sendMessage(resolved, {
           image: { url: safeAttachmentUrl },
           caption: messageText,
         });
       } else if (safeAttachmentUrl) {
-        sent = await entry.sock.sendMessage(target.jid, {
+        sent = await entry.sock.sendMessage(resolved, {
           document: { url: safeAttachmentUrl },
           fileName: attachmentName || "attachment",
           caption: messageText,
         });
       } else {
-        sent = await entry.sock.sendMessage(target.jid, { text: messageText });
+        sent = await entry.sock.sendMessage(resolved, { text: messageText });
       }
-      results.push({ jid: target.jid, ok: true, messageId: sent?.key?.id });
+      results.push({ jid: resolved, ok: true, messageId: sent?.key?.id });
     } catch (err) {
       results.push({
         jid: target.jid,

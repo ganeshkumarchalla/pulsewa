@@ -9,7 +9,18 @@ const SUPABASE_URL = (
 ).replace(/\/+$/, "");
 
 const ALLOWED_STORAGE_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/pulsewa-files/`;
-const VALID_JID_RE = /^(\d{8,15}@s\.whatsapp\.net|\d{10,25}(-\d+)?@g\.us)$/;
+const VALID_GROUP_JID_RE = /^\d{10,25}(-\d+)?@g\.us$/;
+const VALID_USER_JID_RE = /^(\d{8,15})@s\.whatsapp\.net$/;
+
+export const INACTIVITY_EXPIRY_MS = 5 * 24 * 60 * 60 * 1000;
+
+export function normalizeWhatsAppDigits(raw: string): string {
+  const digits = normalizePhone(raw);
+  if (digits.length === 10) {
+    return `91${digits}`;
+  }
+  return digits;
+}
 
 export async function getAuthenticatedAccountId(): Promise<string | null> {
   const cookieStore = await cookies();
@@ -28,16 +39,35 @@ export function sanitizeAttachmentUrl(url?: unknown): string | undefined {
 export function sanitizeTargets(raw: unknown): WhatsAppTarget[] {
   if (!Array.isArray(raw)) return [];
   const valid: WhatsAppTarget[] = [];
+  const seen = new Set<string>();
+
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
     const t = item as Partial<WhatsAppTarget>;
-    if (typeof t.jid !== "string" || !VALID_JID_RE.test(t.jid)) continue;
-    const type = t.type === "group" || t.jid.endsWith("@g.us") ? "group" : "number";
+    if (typeof t.jid !== "string") continue;
+
+    let jid = t.jid.trim();
+    let type: "group" | "number";
+
+    if (VALID_GROUP_JID_RE.test(jid)) {
+      type = "group";
+    } else {
+      const userMatch = VALID_USER_JID_RE.exec(jid);
+      if (!userMatch) continue;
+      const normalizedDigits = normalizeWhatsAppDigits(userMatch[1]);
+      if (normalizedDigits.length < 10 || normalizedDigits.length > 15) continue;
+      jid = `${normalizedDigits}@s.whatsapp.net`;
+      type = "number";
+    }
+
+    if (seen.has(jid)) continue;
+    seen.add(jid);
+
     valid.push({
-      id: typeof t.id === "string" && t.id ? t.id : `${type}_${t.jid}`,
+      id: typeof t.id === "string" && t.id ? t.id : `${type}_${jid}`,
       type,
-      name: typeof t.name === "string" && t.name.trim() ? t.name.trim() : t.jid,
-      jid: t.jid,
+      name: typeof t.name === "string" && t.name.trim() ? t.name.trim() : jid,
+      jid,
     });
   }
   return valid;
@@ -51,13 +81,13 @@ export function buildEffectiveTargets(
   const sanitized = sanitizeTargets(rawTargets);
   if (sanitized.length > 0) return sanitized;
 
-  const digits = normalizePhone(recipientPhone || "");
-  if (digits.length >= 8 && digits.length <= 15) {
+  const digits = normalizeWhatsAppDigits(recipientPhone || "");
+  if (digits.length >= 10 && digits.length <= 15) {
     return [
       {
         id: `num_${digits}`,
         type: "number",
-        name: recipientName?.trim() || recipientPhone?.trim() || digits,
+        name: recipientName?.trim() || recipientPhone?.trim() || `+${digits}`,
         jid: `${digits}@s.whatsapp.net`,
       },
     ];

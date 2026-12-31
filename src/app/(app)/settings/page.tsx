@@ -45,10 +45,10 @@ export default function SettingsPage() {
               </code>
             </div>
             <div>
-              <span className="text-[#71717A] dark:text-[#a8bbe0] block">
-                Session Expires
+              <span className="text-[#71717A] dark:text-zinc-400 block">
+                Expires if No Messages Sent
               </span>
-              <span className="font-semibold text-[#09090B] dark:text-[#eef4ff] tabular-nums mt-0.5 block">
+              <span className="font-semibold text-[#09090B] dark:text-zinc-100 tabular-nums mt-0.5 block">
                 {new Date(session.expiresAt).toLocaleDateString()}
               </span>
             </div>

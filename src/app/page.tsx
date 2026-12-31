@@ -104,14 +104,17 @@ export default function LandingPage() {
                   )}
 
                   {session.qrDataUrl && (
-                    <div className="flex flex-col items-center gap-2">
-                      <img
-                        src={session.qrDataUrl}
-                        alt="WhatsApp Linked Device QR"
-                        className="h-40 w-40 rounded-2xl border border-zinc-200 dark:border-white/[0.14] bg-white p-2"
-                      />
+                    <div className="flex flex-col items-center gap-2.5">
+                      <div className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-xs">
+                        <img
+                          src={session.qrDataUrl}
+                          alt="WhatsApp Linked Device QR"
+                          style={{ imageRendering: "pixelated" }}
+                          className="h-52 w-52 sm:h-56 sm:w-56 block"
+                        />
+                      </div>
                       <span className="text-[11px] text-[#71717A] dark:text-zinc-400">
-                        Or scan this QR code in Linked Devices
+                        Scan directly in WhatsApp → Linked Devices
                       </span>
                     </div>
                   )}

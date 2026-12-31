@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import {
   listDueAutomationsWithSessions,
   recordDeliveryLog,
+  touchWaSessionActivity,
   upsertWaAutomation,
 } from "@/lib/supabase-wa";
 import {
@@ -97,10 +98,13 @@ export async function GET(request: Request) {
 
       if (workerRes.ok) {
         dispatched += 1;
-        await upsertWaAutomation({
-          ...automation,
-          lastSentAt: new Date().toISOString(),
-        });
+        await Promise.all([
+          touchWaSessionActivity(automation.accountId),
+          upsertWaAutomation({
+            ...automation,
+            lastSentAt: new Date().toISOString(),
+          }),
+        ]);
       }
       continue;
     }

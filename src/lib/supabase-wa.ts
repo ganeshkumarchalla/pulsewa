@@ -5,6 +5,11 @@ import {
   WhatsAppAutomation,
   WhatsAppTarget,
 } from "@/types/whatsapp";
+import {
+  getCachedValue,
+  invalidateAccountCache,
+  setCachedValue,
+} from "@/lib/wa-cache";
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL || "https://yxelmlwtggjgbvjpkmrx.supabase.co";
@@ -145,6 +150,31 @@ export async function upsertWaSession(input: {
   return res.ok;
 }
 
+export async function findActiveSessionByPhone(
+  normalizedDigits: string
+): Promise<(SupabaseWaSessionRow & { accessToken: string | null }) | null> {
+  if (!isSupabaseConfigured() || !normalizedDigits) return null;
+  const tenDigit = normalizedDigits.length > 10 ? normalizedDigits.slice(-10) : normalizedDigits;
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/pulsewa_sessions?revoked_at=is.null&or=(phone_number_id.eq.${encodeURIComponent(
+      normalizedDigits
+    )},phone_number_id.eq.${encodeURIComponent(
+      tenDigit
+    )})&order=updated_at.desc&limit=5`,
+    { headers: getHeaders(), cache: "no-store" }
+  );
+  if (!res.ok) return null;
+  const rows = (await res.json()) as SupabaseWaSessionRow[];
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const row = rows[0];
+  return {
+    ...row,
+    accessToken: row.encrypted_access_token
+      ? decryptSecret(row.encrypted_access_token)
+      : null,
+  };
+}
+
 export async function getWaSession(
   accountId: string
 ): Promise<(SupabaseWaSessionRow & { accessToken: string | null }) | null> {
@@ -167,6 +197,24 @@ export async function getWaSession(
   };
 }
 
+export async function touchWaSessionActivity(accountId: string): Promise<void> {
+  if (!isSupabaseConfigured() || !accountId) return;
+  const nextExpiry = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+  await fetch(
+    `${SUPABASE_URL}/rest/v1/pulsewa_sessions?account_id=eq.${encodeURIComponent(
+      accountId
+    )}`,
+    {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify({
+        expires_at: nextExpiry,
+        updated_at: new Date().toISOString(),
+      }),
+    }
+  ).catch(() => null);
+}
+
 export async function softRevokeWaSession(accountId: string): Promise<void> {
   if (!isSupabaseConfigured() || !accountId) return;
   await fetch(
@@ -183,6 +231,7 @@ export async function softRevokeWaSession(accountId: string): Promise<void> {
       }),
     }
   ).catch(() => null);
+  await invalidateAccountCache(accountId);
 }
 
 interface AutomationRow {
@@ -240,6 +289,10 @@ export async function listWaAutomations(
   accountId: string
 ): Promise<WhatsAppAutomation[]> {
   if (!isSupabaseConfigured() || !accountId) return [];
+  const cacheKey = `automations:${accountId}`;
+  const cached = await getCachedValue<WhatsAppAutomation[]>(cacheKey);
+  if (cached) return cached;
+
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/pulsewa_automations?account_id=eq.${encodeURIComponent(
       accountId
@@ -248,7 +301,13 @@ export async function listWaAutomations(
   );
   if (!res.ok) return [];
   const rows = (await res.json()) as AutomationRow[];
-  return Array.isArray(rows) ? rows.map(mapAutomationRow) : [];
+  const mapped = Array.isArray(rows) ? rows.map(mapAutomationRow) : [];
+  await setCachedValue(cacheKey, mapped, {
+    ttl: 300,
+    tags: [`wa:account:${accountId}`, `wa:automations:${accountId}`],
+    name: "wa-automations",
+  });
+  return mapped;
 }
 
 export async function upsertWaAutomation(
@@ -283,6 +342,9 @@ export async function upsertWaAutomation(
       }),
     }
   );
+  if (res.ok) {
+    await invalidateAccountCache(item.accountId, "automations");
+  }
   return res.ok;
 }
 
@@ -297,6 +359,9 @@ export async function deleteWaAutomation(
     )}&account_id=eq.${encodeURIComponent(accountId)}`,
     { method: "DELETE", headers: getHeaders() }
   );
+  if (res.ok) {
+    await invalidateAccountCache(accountId, "automations");
+  }
   return res.ok;
 }
 
@@ -350,6 +415,10 @@ interface LogRow {
 
 export async function listDeliveryLogs(accountId: string): Promise<DeliveryLog[]> {
   if (!isSupabaseConfigured() || !accountId) return [];
+  const cacheKey = `logs:${accountId}`;
+  const cached = await getCachedValue<DeliveryLog[]>(cacheKey);
+  if (cached) return cached;
+
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/pulsewa_delivery_logs?account_id=eq.${encodeURIComponent(
       accountId
@@ -359,7 +428,7 @@ export async function listDeliveryLogs(accountId: string): Promise<DeliveryLog[]
   if (!res.ok) return [];
   const rows = (await res.json()) as LogRow[];
   if (!Array.isArray(rows)) return [];
-  return rows.map((r) => ({
+  const mapped = rows.map((r) => ({
     id: r.id,
     accountId: r.account_id,
     automationId: r.automation_id || undefined,
@@ -367,10 +436,16 @@ export async function listDeliveryLogs(accountId: string): Promise<DeliveryLog[]
     recipientName: r.recipient_name,
     messagePreview: r.message_preview,
     attachmentName: r.attachment_name || undefined,
-    status: r.status === "Delivered" ? "Delivered" : "Failed",
+    status: r.status === "Delivered" ? ("Delivered" as const) : ("Failed" as const),
     waMessageId: r.wa_message_id || undefined,
     sentAt: r.sent_at,
   }));
+  await setCachedValue(cacheKey, mapped, {
+    ttl: 300,
+    tags: [`wa:account:${accountId}`, `wa:logs:${accountId}`],
+    name: "wa-delivery-logs",
+  });
+  return mapped;
 }
 
 export async function recordDeliveryLog(log: DeliveryLog): Promise<void> {
@@ -390,6 +465,7 @@ export async function recordDeliveryLog(log: DeliveryLog): Promise<void> {
       wa_message_id: log.waMessageId || null,
     }),
   }).catch(() => null);
+  await invalidateAccountCache(log.accountId, "logs");
 }
 
 export async function uploadFileToSupabaseStorage(
