@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Paperclip, Send, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useWa } from "@/context/wa-context";
 import { Switch } from "@/components/ui/Switch";
 import { Button } from "@/components/ui/Button";
@@ -32,11 +33,17 @@ export default function AutomationsPage() {
         </div>
       ) : (
         <div className="divide-y divide-[var(--border)]">
-          {automations.map((item) => (
-            <div
-              key={item.id}
-              className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            >
+          <AnimatePresence initial={false}>
+            {automations.map((item) => (
+              <motion.div
+                key={item.id}
+                layout
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, height: 0, overflow: "hidden" }}
+                transition={{ type: "spring", bounce: 0, duration: 0.25 }}
+                className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
               <div className="space-y-1.5 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-3">
                   <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
@@ -100,8 +107,9 @@ export default function AutomationsPage() {
                   <Trash2 className="h-4 w-4 text-rose-600 dark:text-rose-400" />
                 </Button>
               </div>
-            </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
         </div>
       )}
     </div>

@@ -35,7 +35,10 @@ function isWithin15MinWindow(scheduleHHMM: string, istNow: Date): boolean {
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
-  if (!timingSafeBearerMatch(authHeader, process.env.CRON_SECRET)) {
+  const authorized =
+    timingSafeBearerMatch(authHeader, process.env.CRON_SECRET) ||
+    timingSafeBearerMatch(authHeader, process.env.WA_WORKER_SECRET);
+  if (!authorized) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 

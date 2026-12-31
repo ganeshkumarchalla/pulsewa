@@ -211,9 +211,22 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       }
       setAutomations((prev) => {
         const exists = prev.some((a) => a.id === data.automation!.id);
-        return exists
+        const next = exists
           ? prev.map((a) => (a.id === data.automation!.id ? data.automation! : a))
           : [data.automation!, ...prev];
+        try {
+          const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
+          if (raw) {
+            const snap = JSON.parse(raw);
+            window.sessionStorage.setItem(
+              "pulsewa_ui_snapshot",
+              JSON.stringify({ ...snap, automations: next })
+            );
+          }
+        } catch {
+          // Ignore storage error
+        }
+        return next;
       });
       addToast({
         title: "Daily WhatsApp schedule saved",
@@ -227,10 +240,36 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAutomation = React.useCallback(
     async (id: string) => {
-      await fetch(`/api/wa/automations?id=${encodeURIComponent(id)}`, {
+      let previous: WhatsAppAutomation[] = [];
+      setAutomations((prev) => {
+        previous = prev;
+        const next = prev.filter((a) => a.id !== id);
+        try {
+          const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
+          if (raw) {
+            const snap = JSON.parse(raw);
+            window.sessionStorage.setItem(
+              "pulsewa_ui_snapshot",
+              JSON.stringify({ ...snap, automations: next })
+            );
+          }
+        } catch {
+          // Ignore storage error
+        }
+        return next;
+      });
+
+      const res = await fetch(`/api/wa/automations?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      setAutomations((prev) => prev.filter((a) => a.id !== id));
+      if (!res.ok) {
+        setAutomations(previous);
+        addToast({
+          title: "Could not delete schedule",
+          variant: "error",
+        });
+        return;
+      }
       addToast({
         title: "Schedule removed",
         variant: "info",

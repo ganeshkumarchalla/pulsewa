@@ -620,7 +620,30 @@ async function restoreSavedSessionsOnBoot() {
   }
 }
 
+const APP_URL = (
+  process.env.PULSEWA_APP_URL || "https://pulsewa-kohl.vercel.app"
+).replace(/\/+$/, "");
+
+let dispatchRunning = false;
+async function triggerScheduledDispatch() {
+  if (dispatchRunning || !WORKER_SECRET) return;
+  dispatchRunning = true;
+  try {
+    await fetch(`${APP_URL}/api/cron/dispatch?window=15m`, {
+      headers: { Authorization: `Bearer ${WORKER_SECRET}` },
+      signal: AbortSignal.timeout(25000),
+    });
+  } catch {
+    // Retry on next 60s tick
+  } finally {
+    dispatchRunning = false;
+  }
+}
+
 app.listen(PORT, () => {
   console.log(`PulseWA Linked-Devices worker listening on :${PORT}`);
   restoreSavedSessionsOnBoot();
+  // Run scheduled daily automation check every 60 seconds
+  setTimeout(() => triggerScheduledDispatch(), 15000);
+  setInterval(() => triggerScheduledDispatch(), 60 * 1000);
 });
