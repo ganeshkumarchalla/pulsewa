@@ -656,7 +656,7 @@ async function triggerScheduledDispatch() {
 app.listen(PORT, () => {
   console.log(`PulseWA Linked-Devices worker listening on :${PORT}`);
   restoreSavedSessionsOnBoot();
-  // Run scheduled daily automation check every 60 seconds
-  setTimeout(() => triggerScheduledDispatch(), 15000);
-  setInterval(() => triggerScheduledDispatch(), 60 * 1000);
+  // Run scheduled daily automation check every 30 seconds (atomic Postgres claim prevents duplicates)
+  setTimeout(() => triggerScheduledDispatch(), 5000);
+  setInterval(() => triggerScheduledDispatch(), 30 * 1000);
 });
