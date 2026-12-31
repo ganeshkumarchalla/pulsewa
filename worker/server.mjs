@@ -152,14 +152,20 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   const { state, saveCreds } = await useMultiFileAuthState(dir);
   const version = await getCachedBaileysVersion();
 
-  const contactsFile = path.join(dir, "contacts.json");
+  const oldContactsFile = path.join(dir, "contacts.json");
+  if (fs.existsSync(oldContactsFile)) {
+    fs.rmSync(oldContactsFile, { force: true });
+  }
+  const contactsFile = path.join(dir, "saved-contacts.json");
   const initialContacts = new Map();
   try {
     if (fs.existsSync(contactsFile)) {
       const saved = JSON.parse(fs.readFileSync(contactsFile, "utf8"));
       if (Array.isArray(saved)) {
         for (const c of saved) {
-          if (c?.jid && c?.phone) initialContacts.set(c.jid, c);
+          if (c?.jid && c?.phone && c?.name && c.name !== c.phone) {
+            initialContacts.set(c.jid, c);
+          }
         }
       }
     }
@@ -200,7 +206,8 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     }, 1000);
   }
 
-  function addContacts(list) {
+  // ONLY accept contacts with a saved phonebook name (c.name) — never group members or unsaved numbers
+  function addSavedContacts(list) {
     if (!Array.isArray(list)) return;
     let changed = false;
     for (const c of list) {
@@ -209,25 +216,20 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       const phone = jid.split("@")[0];
       if (!/^\d{8,15}$/.test(phone)) continue;
       const savedName = (c.name || "").trim();
-      const fallbackName = (c.notify || c.verifiedName || "").trim();
+      if (!savedName || savedName === `+${phone}` || savedName === phone) continue;
       const prev = entry.contactsMap.get(jid);
-      const nextName =
-        savedName ||
-        (prev?.name && prev.name !== prev.phone ? prev.name : "") ||
-        fallbackName ||
-        `+${phone}`;
-      if (!prev || prev.name !== nextName) {
+      if (!prev || prev.name !== savedName) {
         entry.contactsMap.set(jid, {
           jid,
           phone: `+${phone}`,
-          name: nextName,
+          name: savedName,
         });
         changed = true;
       }
     }
     if (changed) persistContactsSoon();
   }
-  entry.addContacts = addContacts;
+  entry.addContacts = addSavedContacts;
 
   const sock = makeWASocket({
     version,
@@ -258,13 +260,10 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       await syncAuthStatusToSupabase(accountId, entry);
     }
   });
-  sock.ev.on("contacts.upsert", addContacts);
-  sock.ev.on("contacts.update", addContacts);
-  sock.ev.on("chats.upsert", addContacts);
-  sock.ev.on("chats.update", addContacts);
-  sock.ev.on("messaging-history.set", ({ contacts, chats }) => {
-    addContacts(contacts);
-    addContacts(chats);
+  sock.ev.on("contacts.upsert", addSavedContacts);
+  sock.ev.on("contacts.update", addSavedContacts);
+  sock.ev.on("messaging-history.set", ({ contacts }) => {
+    addSavedContacts(contacts);
   });
   sock.ev.on("groups.upsert", (newGroups) => {
     if (!Array.isArray(newGroups) || newGroups.length === 0) return;
@@ -278,13 +277,6 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
           ? g.participants.length
           : undefined,
       });
-      if (Array.isArray(g.participants)) {
-        addContacts(
-          g.participants
-            .filter((p) => p?.id?.endsWith("@s.whatsapp.net"))
-            .map((p) => ({ id: p.id, name: p.name, notify: p.notify }))
-        );
-      }
     }
     entry.groups = Array.from(byJid.values()).sort((a, b) =>
       a.name.localeCompare(b.name)
@@ -317,17 +309,6 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
 
   sock.ev.on("group-participants.update", () => {
     refreshGroups(entry).catch(() => null);
-  });
-
-  sock.ev.on("messages.upsert", ({ messages }) => {
-    if (!Array.isArray(messages)) return;
-    const inferred = messages
-      .filter((m) => m?.key?.remoteJid?.endsWith("@s.whatsapp.net"))
-      .map((m) => ({
-        id: m.key.remoteJid,
-        notify: m.pushName,
-      }));
-    addContacts(inferred);
   });
 
   let requestedPairingCode = false;
