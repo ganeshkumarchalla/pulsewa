@@ -70,13 +70,32 @@ async function refreshGroups(entry) {
   if (!entry.sock || entry.status !== "connected") return [];
   try {
     const map = await entry.sock.groupFetchAllParticipating();
-    const groups = Object.values(map).map((g) => ({
+    const allGroups = Object.values(map);
+    const groups = allGroups.map((g) => ({
       jid: g.id,
       name: g.subject || g.id,
       participantsCount: Array.isArray(g.participants) ? g.participants.length : undefined,
     }));
     groups.sort((a, b) => a.name.localeCompare(b.name));
     entry.groups = groups;
+
+    if (typeof entry.addContacts === "function") {
+      const participants = [];
+      for (const g of allGroups) {
+        if (!Array.isArray(g.participants)) continue;
+        for (const p of g.participants) {
+          if (p?.id && p.id.endsWith("@s.whatsapp.net")) {
+            participants.push({
+              id: p.id,
+              name: p.name,
+              notify: p.notify,
+            });
+          }
+        }
+      }
+      entry.addContacts(participants);
+    }
+
     await syncAuthStatusToSupabase(entry.accountId, entry);
     return groups;
   } catch {
@@ -175,6 +194,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     }
     if (changed) persistContactsSoon();
   }
+  entry.addContacts = addContacts;
 
   const sock = makeWASocket({
     version,
@@ -418,7 +438,10 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
       await new Promise((r) => setTimeout(r, 200));
     }
   }
-  if (entry.status === "connected" && entry.groups.length === 0) {
+  if (
+    entry.status === "connected" &&
+    (entry.groups.length === 0 || entry.contactsMap.size === 0)
+  ) {
     await refreshGroups(entry);
   }
   res.json({
