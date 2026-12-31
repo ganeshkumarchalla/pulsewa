@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
-  findActiveSessionByPhone,
+  findActiveSessionsByPhone,
   getWaSession,
   isSupabaseConfigured,
   listDeliveryLogs,
@@ -134,33 +134,41 @@ export async function POST(request: Request) {
       );
     }
 
-    const [existingAccountId, savedByPhone] = await Promise.all([
+    const [existingAccountId, savedCandidates] = await Promise.all([
       getAuthenticatedAccountId(),
-      findActiveSessionByPhone(normalized),
+      findActiveSessionsByPhone(normalized),
     ]);
 
-    let reusedAccountId: string | null = null;
+    let reusedSession = null;
     let existingWorker = null;
-    if (savedByPhone) {
-      const savedExpiresMs = new Date(savedByPhone.expires_at).getTime();
-      const notExpired = Number.isNaN(savedExpiresMs) || Date.now() <= savedExpiresMs;
-      if (notExpired) {
-        const w = await getWorkerSessionStatus(savedByPhone.account_id);
-        if (w?.status === "connected" || w?.status === "connecting") {
-          reusedAccountId = savedByPhone.account_id;
-          existingWorker = w;
-        }
+    const validCandidates = savedCandidates.filter((row) => {
+      const savedExpiresMs = new Date(row.expires_at).getTime();
+      return Number.isNaN(savedExpiresMs) || Date.now() <= savedExpiresMs;
+    });
+
+    if (validCandidates.length > 0) {
+      const statuses = await Promise.all(
+        validCandidates.map((row) => getWorkerSessionStatus(row.account_id))
+      );
+      const matchIdx = statuses.findIndex(
+        (w) => w?.status === "connected" || w?.status === "connecting"
+      );
+      if (matchIdx >= 0) {
+        reusedSession = validCandidates[matchIdx];
+        existingWorker = statuses[matchIdx];
       }
     }
 
     const accountId =
-      reusedAccountId ||
+      reusedSession?.account_id ||
       (existingAccountId && existingAccountId.startsWith(`wa_${normalized}_`)
         ? existingAccountId
         : `wa_${normalized}_${crypto.randomBytes(6).toString("hex")}`);
     const displayName =
       body.displayName?.trim() ||
-      (reusedAccountId ? savedByPhone?.display_name : undefined) ||
+      (reusedSession && reusedSession.display_name !== "~"
+        ? reusedSession.display_name
+        : undefined) ||
       rawPhone;
     const phoneNumberId = normalized;
     const platformToken = `mobile_${normalized}`;
