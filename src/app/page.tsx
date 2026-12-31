@@ -2,33 +2,44 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Moon, Sun } from "lucide-react";
+import { ArrowRight, Moon, Sun, RefreshCw } from "lucide-react";
 import { PulseWaLogo } from "@/components/ui/PulseWaLogo";
 import { Button } from "@/components/ui/Button";
 import { useWa } from "@/context/wa-context";
 
 export default function LandingPage() {
   const router = useRouter();
-  const { theme, toggleTheme, session, connectWhatsApp } = useWa();
+  const { theme, toggleTheme, session, connectWhatsApp, refreshSession, disconnectWhatsApp } = useWa();
   const [phoneNumber, setPhoneNumber] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
 
+  const needsDeviceLink = Boolean(
+    session?.connected &&
+      session.workerConfigured &&
+      session.workerStatus !== "connected"
+  );
+
   React.useEffect(() => {
-    if (session?.connected) {
+    if (session?.connected && !needsDeviceLink) {
       router.replace("/dashboard");
     }
-  }, [session, router]);
+  }, [session?.connected, needsDeviceLink, router]);
+
+  React.useEffect(() => {
+    if (!needsDeviceLink) return;
+    const timer = setInterval(() => {
+      refreshSession();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [needsDeviceLink, refreshSession]);
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
     setConnecting(true);
-    const ok = await connectWhatsApp({
+    await connectWhatsApp({
       phoneNumber,
     });
     setConnecting(false);
-    if (ok) {
-      router.push("/dashboard");
-    }
   };
 
   return (
@@ -70,46 +81,109 @@ export default function LandingPage() {
               style={{ "--stagger": 1 } as React.CSSProperties}
               className="stagger-in lg:col-span-6 lg:max-w-[420px] lg:ml-auto w-full"
             >
-              <form
-                onSubmit={handleConnect}
-                className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-5"
-              >
-                <div className="space-y-1">
-                  <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-[#eef4ff]">
-                    Connect WhatsApp
-                  </h2>
-                  <p className="text-xs text-[#71717A] dark:text-[#a8bbe0]">
-                    Enter your mobile number to get started
-                  </p>
-                </div>
+              {needsDeviceLink && session ? (
+                <div className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-5">
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-zinc-100">
+                      Link Your WhatsApp
+                    </h2>
+                    <p className="text-xs text-[#71717A] dark:text-zinc-400">
+                      Open WhatsApp on your phone → <strong>Linked Devices → Link a Device → Link with phone number</strong>
+                    </p>
+                  </div>
 
-                <div className="space-y-3.5">
-                  <div>
-                    <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                      WhatsApp Mobile Number
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
-                    />
+                  {session.pairingCode && (
+                    <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.12] p-4 text-center space-y-1.5">
+                      <span className="text-[11px] uppercase tracking-wider text-[#71717A] dark:text-zinc-400 block">
+                        8-Digit Pairing Code
+                      </span>
+                      <code className="text-2xl font-mono font-bold tracking-[0.22em] text-[#09090B] dark:text-white">
+                        {session.pairingCode}
+                      </code>
+                    </div>
+                  )}
+
+                  {session.qrDataUrl && (
+                    <div className="flex flex-col items-center gap-2">
+                      <img
+                        src={session.qrDataUrl}
+                        alt="WhatsApp Linked Device QR"
+                        className="h-40 w-40 rounded-2xl border border-zinc-200 dark:border-white/[0.14] bg-white p-2"
+                      />
+                      <span className="text-[11px] text-[#71717A] dark:text-zinc-400">
+                        Or scan this QR code in Linked Devices
+                      </span>
+                    </div>
+                  )}
+
+                  {!session.pairingCode && !session.qrDataUrl && (
+                    <p className="text-xs text-[#71717A] dark:text-zinc-400 text-center py-4">
+                      Generating pairing code...
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={disconnectWhatsApp}
+                    >
+                      Change Number
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => refreshSession()}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Check Link</span>
+                    </Button>
                   </div>
                 </div>
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  loading={connecting}
-                  className="w-full"
+              ) : (
+                <form
+                  onSubmit={handleConnect}
+                  className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-5"
                 >
-                  <span>Connect WhatsApp</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </form>
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-[#eef4ff]">
+                      Connect WhatsApp
+                    </h2>
+                    <p className="text-xs text-[#71717A] dark:text-[#a8bbe0]">
+                      Enter your mobile number to get started
+                    </p>
+                  </div>
+
+                  <div className="space-y-3.5">
+                    <div>
+                      <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
+                        WhatsApp Mobile Number
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    loading={connecting}
+                    className="w-full"
+                  >
+                    <span>Connect WhatsApp</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </form>
+              )}
             </div>
           </div>
         </div>

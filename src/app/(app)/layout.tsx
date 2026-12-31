@@ -30,13 +30,19 @@ export default function AppShellLayout({
   const router = useRouter();
   const { session, loadingSession, theme, toggleTheme } = useWa();
 
+  const needsDeviceLink = Boolean(
+    session?.connected &&
+      session.workerConfigured &&
+      session.workerStatus !== "connected"
+  );
+
   React.useEffect(() => {
-    if (!loadingSession && !session?.connected) {
+    if (!loadingSession && (!session?.connected || needsDeviceLink)) {
       router.replace("/");
     }
-  }, [loadingSession, session, router]);
+  }, [loadingSession, session?.connected, needsDeviceLink, router]);
 
-  if (loadingSession || !session?.connected) {
+  if (loadingSession || !session?.connected || needsDeviceLink) {
     return (
       <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
         Checking WhatsApp session...

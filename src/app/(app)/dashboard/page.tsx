@@ -10,7 +10,6 @@ import {
   CheckCheck,
   Users,
   Plus,
-  RefreshCw,
 } from "lucide-react";
 import { useWa } from "@/context/wa-context";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
@@ -21,23 +20,14 @@ import { WeekDay, WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
 const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function DashboardPage() {
-  const { session, saveAutomation, sendNow, refreshSession, addToast } = useWa();
+  const { session, saveAutomation, sendNow, addToast } = useWa();
 
   const [title, setTitle] = React.useState("");
   const [recipientName, setRecipientName] = React.useState("");
   const [recipientPhone, setRecipientPhone] = React.useState("");
   const [selectedTargets, setSelectedTargets] = React.useState<WhatsAppTarget[]>([]);
   const [groupQuery, setGroupQuery] = React.useState("");
-  const [refreshingLink, setRefreshingLink] = React.useState(false);
   const [messageText, setMessageText] = React.useState("");
-
-  React.useEffect(() => {
-    if (!session?.workerConfigured || session.workerStatus === "connected") return;
-    const timer = setInterval(() => {
-      refreshSession();
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [session?.workerConfigured, session?.workerStatus, refreshSession]);
   const [scheduleTime, setScheduleTime] = React.useState("09:00");
   const [activeDays, setActiveDays] = React.useState<WeekDay[]>(WEEK_DAYS);
   const [attachmentName, setAttachmentName] = React.useState<string | undefined>();
@@ -205,50 +195,6 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {session?.workerConfigured && session.workerStatus !== "connected" && (
-        <Card staggerIndex={0}>
-          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-[#09090B] dark:text-zinc-100">
-                Link Your WhatsApp Device to Send as {session.displayName}
-              </h2>
-              <p className="text-xs text-[#52525B] dark:text-zinc-400">
-                Open WhatsApp on your phone → <strong>Linked Devices → Link a Device → Link with phone number</strong> and enter this code:
-              </p>
-              {session.pairingCode && (
-                <div className="pt-1.5 flex items-center gap-2">
-                  <code className="px-3.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200 dark:border-white/[0.14] text-base font-mono font-semibold tracking-[0.18em] text-[#09090B] dark:text-white">
-                    {session.pairingCode}
-                  </code>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              {session.qrDataUrl && (
-                <img
-                  src={session.qrDataUrl}
-                  alt="WhatsApp Linked Device QR"
-                  className="h-20 w-20 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white p-1"
-                />
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={refreshingLink}
-                onClick={async () => {
-                  setRefreshingLink(true);
-                  await refreshSession();
-                  setRefreshingLink(false);
-                }}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Refresh Status</span>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: Message, File & Schedule Composer */}
       <Card staggerIndex={0} className="lg:col-span-7">
