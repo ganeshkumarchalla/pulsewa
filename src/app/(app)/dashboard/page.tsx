@@ -11,6 +11,7 @@ import {
   Users,
   Plus,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useWa } from "@/context/wa-context";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -256,23 +257,30 @@ export default function DashboardPage() {
           {/* Selected Targets Chips */}
           {selectedTargets.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {selectedTargets.map((t) => (
-                <span
-                  key={t.jid}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-100 dark:bg-white/[0.08] text-[#09090B] dark:text-zinc-100 border border-zinc-200/80 dark:border-white/[0.12]"
-                >
-                  {t.type === "group" && <Users className="h-3 w-3 opacity-70" />}
-                  <span>{t.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeTarget(t.jid)}
-                    aria-label={`Remove ${t.name}`}
-                    className="text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+              <AnimatePresence mode="popLayout">
+                {selectedTargets.map((t) => (
+                  <motion.span
+                    key={t.jid}
+                    layout
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    transition={{ type: "spring", bounce: 0, duration: 0.25 }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-100 dark:bg-white/[0.08] text-[#09090B] dark:text-zinc-100 border border-zinc-200/80 dark:border-white/[0.12]"
                   >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
+                    {t.type === "group" && <Users className="h-3 w-3 opacity-70" />}
+                    <span>{t.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeTarget(t.jid)}
+                      aria-label={`Remove ${t.name}`}
+                      className="text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </motion.span>
+                ))}
+              </AnimatePresence>
             </div>
           )}
 

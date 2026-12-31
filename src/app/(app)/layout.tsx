@@ -11,6 +11,7 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useWa } from "@/context/wa-context";
 import { PulseWaLogo } from "@/components/ui/PulseWaLogo";
 
@@ -65,12 +66,19 @@ export default function AppShellLayout({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`relative px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
                       active
-                        ? "bg-zinc-900 text-white dark:bg-white dark:text-[#080d1a]"
-                        : "text-[#52525B] dark:text-[#a8bbe0] hover:text-[#09090B] dark:hover:text-white"
+                        ? "text-white dark:text-[#080d1a]"
+                        : "text-[#52525B] dark:text-zinc-400 hover:text-[#09090B] dark:hover:text-white"
                     }`}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="pulsewa-active-nav"
+                        transition={{ type: "spring", bounce: 0, duration: 0.36 }}
+                        className="absolute inset-0 rounded-full bg-[#09090B] dark:bg-white -z-10"
+                      />
+                    )}
                     {item.label}
                   </Link>
                 );
@@ -100,7 +108,14 @@ export default function AppShellLayout({
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-10">
-        {children}
+        <motion.div
+          key={pathname}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", bounce: 0, duration: 0.36 }}
+        >
+          {children}
+        </motion.div>
       </main>
 
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200/80 dark:border-white/[0.1] apple-glass px-2 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+0.375rem)] flex items-center justify-around">

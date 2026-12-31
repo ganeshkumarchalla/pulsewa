@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { MotionConfig } from "motion/react";
 import {
   DeliveryLog,
   ToastMessage,
@@ -242,26 +243,28 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <WaContext.Provider
-      value={{
-        theme,
-        toggleTheme,
-        session,
-        loadingSession,
-        automations,
-        logs,
-        connectWhatsApp,
-        disconnectWhatsApp,
-        saveAutomation,
-        deleteAutomation,
-        sendNow,
-        refreshSession: refreshAll,
-        addToast,
-      }}
-    >
-      {children}
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-    </WaContext.Provider>
+    <MotionConfig reducedMotion="user">
+      <WaContext.Provider
+        value={{
+          theme,
+          toggleTheme,
+          session,
+          loadingSession,
+          automations,
+          logs,
+          connectWhatsApp,
+          disconnectWhatsApp,
+          saveAutomation,
+          deleteAutomation,
+          sendNow,
+          refreshSession: refreshAll,
+          addToast,
+        }}
+      >
+        {children}
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </WaContext.Provider>
+    </MotionConfig>
   );
 }
 

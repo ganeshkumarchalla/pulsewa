@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Moon, Sun, RefreshCw } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { PulseWaLogo } from "@/components/ui/PulseWaLogo";
 import { Button } from "@/components/ui/Button";
 import { useWa } from "@/context/wa-context";
@@ -65,9 +66,11 @@ export default function LandingPage() {
       <main className="flex-1 flex items-center">
         <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 lg:gap-14 items-center">
-            <div
-              style={{ "--stagger": 0 } as React.CSSProperties}
-              className="stagger-in lg:col-span-6 space-y-2.5 sm:space-y-4"
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: "spring", bounce: 0, duration: 0.45 }}
+              className="lg:col-span-6 space-y-2.5 sm:space-y-4"
             >
               <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.08] text-[#09090B] dark:text-zinc-100">
                 Automate every WhatsApp update.
@@ -75,14 +78,19 @@ export default function LandingPage() {
               <p className="text-sm sm:text-base text-[#52525B] dark:text-zinc-400 leading-relaxed max-w-[46ch]">
                 Connect your WhatsApp number once, type your message, attach your files, and send automatically every day at your chosen time.
               </p>
-            </div>
+            </motion.div>
 
-            <div
-              style={{ "--stagger": 1 } as React.CSSProperties}
-              className="stagger-in lg:col-span-6 lg:max-w-[420px] lg:ml-auto w-full"
-            >
+            <div className="lg:col-span-6 lg:max-w-[420px] lg:ml-auto w-full">
+              <AnimatePresence mode="wait">
               {needsDeviceLink && session ? (
-                <div className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5">
+                <motion.div
+                  key="pairing-card"
+                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.985 }}
+                  transition={{ type: "spring", bounce: 0, duration: 0.38 }}
+                  className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5"
+                >
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-zinc-100">
                       Link Your WhatsApp
@@ -144,9 +152,14 @@ export default function LandingPage() {
                       <span>Check Link</span>
                     </Button>
                   </div>
-                </div>
+                </motion.div>
               ) : (
-                <form
+                <motion.form
+                  key="connect-form"
+                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.985 }}
+                  transition={{ type: "spring", bounce: 0, duration: 0.38 }}
                   onSubmit={handleConnect}
                   className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5"
                 >
@@ -185,8 +198,9 @@ export default function LandingPage() {
                     <span>Connect WhatsApp</span>
                     <ArrowRight className="h-4 w-4" />
                   </Button>
-                </form>
+                </motion.form>
               )}
+              </AnimatePresence>
             </div>
           </div>
         </div>

@@ -1,31 +1,33 @@
-import * as React from "react";
+"use client";
 
-interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
+import * as React from "react";
+import { motion } from "motion/react";
+
+interface CardProps {
+  className?: string;
   staggerIndex?: number;
+  children?: React.ReactNode;
 }
 
 export function Card({
   className = "",
   staggerIndex,
-  style,
   children,
-  ...props
 }: CardProps) {
-  const staggerStyle =
-    staggerIndex !== undefined
-      ? ({ ...style, "--stagger": staggerIndex } as React.CSSProperties)
-      : style;
-
   return (
-    <div
-      style={staggerStyle}
-      className={`${
-        staggerIndex !== undefined ? "stagger-in " : ""
-      }liquid-glass bg-white dark:bg-transparent border border-zinc-200/75 dark:border-white/[0.16] rounded-[26px] shadow-xs transition-colors ${className}`}
-      {...props}
+    <motion.div
+      initial={staggerIndex !== undefined ? { opacity: 0, y: 10 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        type: "spring",
+        bounce: 0,
+        duration: 0.4,
+        delay: staggerIndex !== undefined ? staggerIndex * 0.055 : 0,
+      }}
+      className={`liquid-glass bg-white dark:bg-transparent border border-zinc-200/75 dark:border-white/[0.16] rounded-[26px] shadow-xs transition-colors ${className}`}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }
 
