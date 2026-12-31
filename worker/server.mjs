@@ -552,16 +552,8 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
   return results;
 }
 
-function getSortedContacts(entry) {
-  if (!entry?.contactsMap) return [];
-  return Array.from(entry.contactsMap.values())
-    .sort((a, b) => {
-      const aNamed = a.name !== a.phone ? 0 : 1;
-      const bNamed = b.name !== b.phone ? 0 : 1;
-      if (aNamed !== bNamed) return aNamed - bNamed;
-      return a.name.localeCompare(b.name);
-    })
-    .slice(0, 500);
+function getSortedContacts() {
+  return [];
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
