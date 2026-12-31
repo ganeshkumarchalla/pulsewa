@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { ShieldCheck, Unplug } from "lucide-react";
+import { Unplug } from "lucide-react";
 import { useWa } from "@/context/wa-context";
-import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 
 export default function SettingsPage() {
@@ -12,60 +11,45 @@ export default function SettingsPage() {
   if (!session) return null;
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-lg font-semibold text-[#09090B] dark:text-[#eef4ff] tracking-tight">
-          WhatsApp Session
+    <div className="space-y-6 max-w-2xl">
+      <div className="border-b border-[var(--border)] pb-5">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
+          Session
         </h1>
-        <p className="text-xs text-[#71717A] dark:text-zinc-400 mt-0.5">
-          Manage your connected WhatsApp session.
+        <p className="text-sm text-[var(--text-secondary)] mt-1">
+          Connected WhatsApp account details. Sessions stay active while messages are sent and expire after 5 days of inactivity.
         </p>
       </div>
 
-      <Card staggerIndex={0}>
-        <CardHeader>
-          <div>
-            <h2 className="text-sm font-semibold text-[#09090B] dark:text-[#eef4ff]">
-              {session.displayName}
-            </h2>
-            <p className="text-xs text-[#71717A] dark:text-[#a8bbe0]">
-              {session.phoneNumber}
-            </p>
-          </div>
-        </CardHeader>
+      <dl className="divide-y divide-[var(--border)]">
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <dt className="text-sm text-[var(--text-secondary)]">Account Name</dt>
+          <dd className="text-sm font-medium text-[var(--text-primary)]">
+            {session.displayName}
+          </dd>
+        </div>
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <dt className="text-sm text-[var(--text-secondary)]">Mobile Number</dt>
+          <dd className="text-sm font-mono tabular-nums text-[var(--text-primary)]">
+            {session.phoneNumber}
+          </dd>
+        </div>
+        <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <dt className="text-sm text-[var(--text-secondary)]">
+            Expires if No Messages Sent
+          </dt>
+          <dd className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
+            {new Date(session.expiresAt).toLocaleDateString()}
+          </dd>
+        </div>
+      </dl>
 
-        <CardContent className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl bg-zinc-50/70 dark:bg-white/[0.04] border border-zinc-200/70 dark:border-white/[0.08] p-4 text-xs">
-            <div>
-              <span className="text-[#71717A] dark:text-[#a8bbe0] block">
-                Connected Mobile Number
-              </span>
-              <code className="font-mono text-[#09090B] dark:text-[#eef4ff] mt-0.5 block">
-                {session.phoneNumber}
-              </code>
-            </div>
-            <div>
-              <span className="text-[#71717A] dark:text-zinc-400 block">
-                Expires if No Messages Sent
-              </span>
-              <span className="font-semibold text-[#09090B] dark:text-zinc-100 tabular-nums mt-0.5 block">
-                {new Date(session.expiresAt).toLocaleDateString()}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-[#52525B] dark:text-[#a8bbe0]">
-              <ShieldCheck className="h-4 w-4 text-teal-600 dark:text-[#8ed5ff]" />
-              <span>Session active (schedules and delivery logs saved).</span>
-            </div>
-            <Button variant="danger" size="sm" onClick={disconnectWhatsApp}>
-              <Unplug className="h-3.5 w-3.5" />
-              <span>Disconnect</span>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="pt-4">
+        <Button variant="danger" size="md" onClick={disconnectWhatsApp}>
+          <Unplug className="h-4 w-4" />
+          <span>Disconnect WhatsApp</span>
+        </Button>
+      </div>
     </div>
   );
 }

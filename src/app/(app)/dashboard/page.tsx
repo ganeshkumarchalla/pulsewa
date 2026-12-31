@@ -8,14 +8,11 @@ import {
   Send,
   X,
   CheckCheck,
-  Users,
-  UserRound,
   Plus,
   RefreshCw,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useWa } from "@/context/wa-context";
-import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TimeSelect, formatTime12h } from "@/components/ui/TimeSelect";
 import {
@@ -249,328 +246,325 @@ export default function DashboardPage() {
     selectedTargets.length > 0 || normalizeMobileDigits(recipientPhone).length >= 10;
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left: Message, File & Schedule Composer */}
-      <Card staggerIndex={0} className="lg:col-span-7">
-        <CardHeader>
-          <div>
-            <h1 className="text-base font-semibold text-[#09090B] dark:text-zinc-100 tracking-tight">
-              Daily WhatsApp Scheduler
-            </h1>
-            <p className="text-xs text-[#71717A] dark:text-zinc-400 mt-0.5">
-              Sending as {session?.displayName} • Choose groups or numbers, type your message, and set your daily time.
-            </p>
-          </div>
-        </CardHeader>
+    <div className="space-y-8">
+      <div className="border-b border-[var(--border)] pb-5">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
+          Composer
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1">
+          Sending as {session?.displayName}. Choose recipients, write your message, and set your daily schedule.
+        </p>
+      </div>
 
-        <CardContent className="space-y-4">
-          {/* Selected Targets Chips */}
-          {selectedTargets.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              <AnimatePresence mode="popLayout">
-                {selectedTargets.map((t) => (
-                  <motion.span
-                    key={t.jid}
-                    layout
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    transition={{ type: "spring", bounce: 0, duration: 0.25 }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-100 dark:bg-white/[0.08] text-[#09090B] dark:text-zinc-100 border border-zinc-200/80 dark:border-white/[0.12]"
-                  >
-                    {t.type === "group" && <Users className="h-3 w-3 opacity-70" />}
-                    <span>{t.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeTarget(t.jid)}
-                      aria-label={`Remove ${t.name}`}
-                      className="text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        {/* Left: Boxless Editorial Form */}
+        <div className="lg:col-span-7 space-y-7">
+          {/* Recipients Section */}
+          <section className="space-y-4">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Recipients
+            </h2>
+
+            {selectedTargets.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <AnimatePresence mode="popLayout">
+                  {selectedTargets.map((t) => (
+                    <motion.span
+                      key={t.jid}
+                      layout
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{ type: "spring", bounce: 0, duration: 0.24 }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-zinc-100 dark:bg-white/[0.08] text-[var(--text-primary)]"
                     >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </motion.span>
-                ))}
-              </AnimatePresence>
-            </div>
-          )}
+                      <span>{t.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeTarget(t.jid)}
+                        aria-label={`Remove ${t.name}`}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </motion.span>
+                  ))}
+                </AnimatePresence>
+              </div>
+            )}
 
-          {/* Add Phone Number Target */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-            <div className="sm:col-span-5">
-              <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1">
-                Contact / Label
-              </label>
-              <input
-                type="text"
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="e.g., Team Lead"
-                className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
-              />
-            </div>
-
-            <div className="sm:col-span-5">
-              <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1">
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                value={recipientPhone}
-                onChange={(e) => setRecipientPhone(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addNumberTarget();
-                  }
-                }}
-                placeholder="+919876543210"
-                className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={addNumberTarget}
-                className="w-full h-10"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* WhatsApp Groups Selector */}
-          <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#09090B] dark:text-zinc-100">
-                <Users className="h-3.5 w-3.5" />
-                <span>WhatsApp Groups</span>
-              </span>
-              {(session?.groups?.length || 0) > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-5">
+                <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
+                  Contact Name (optional)
+                </label>
                 <input
                   type="text"
-                  value={groupQuery}
-                  onChange={(e) => setGroupQuery(e.target.value)}
-                  placeholder="Filter groups..."
-                  className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#09090B] dark:text-zinc-100 focus:outline-none"
+                  value={recipientName}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                  placeholder="e.g., Team Lead"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--border)] bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-colors"
                 />
+              </div>
+              <div className="sm:col-span-5">
+                <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
+                  Mobile Number
+                </label>
+                <input
+                  type="tel"
+                  value={recipientPhone}
+                  onChange={(e) => setRecipientPhone(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addNumberTarget();
+                    }
+                  }}
+                  placeholder="+91 98765 43210"
+                  className="w-full h-10 px-3 rounded-lg border border-[var(--border)] bg-transparent text-sm font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-colors"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={addNumberTarget}
+                  className="w-full h-10 rounded-lg"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Groups Row */}
+            <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  WhatsApp Groups
+                  {(session?.groups?.length || 0) > 0
+                    ? ` (${session?.groups?.length})`
+                    : ""}
+                </span>
+                {(session?.groups?.length || 0) > 0 && (
+                  <input
+                    type="text"
+                    value={groupQuery}
+                    onChange={(e) => setGroupQuery(e.target.value)}
+                    placeholder="Filter groups"
+                    className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                  />
+                )}
+              </div>
+              {filteredGroups.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                  {filteredGroups.map((g) => {
+                    const active = selectedTargets.some((t) => t.jid === g.jid);
+                    return (
+                      <button
+                        key={g.jid}
+                        type="button"
+                        onClick={() => toggleGroupTarget(g)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[var(--text-primary)] text-[var(--bg)]"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {g.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">
+                  No WhatsApp groups found on this account.
+                </p>
               )}
             </div>
-            {filteredGroups.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-                {filteredGroups.map((g) => {
-                  const active = selectedTargets.some((t) => t.jid === g.jid);
-                  return (
-                    <button
-                      key={g.jid}
-                      type="button"
-                      onClick={() => toggleGroupTarget(g)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                        active
-                          ? "bg-[#09090B] text-white border-[#09090B] dark:bg-white dark:text-[#09090B] dark:border-white"
-                          : "bg-white dark:bg-white/[0.05] text-[#52525B] dark:text-zinc-300 border-zinc-200 dark:border-white/[0.12]"
-                      }`}
-                    >
-                      {g.name}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-[#71717A] dark:text-zinc-400">
-                {session?.workerStatus === "connected"
-                  ? "No groups found on this WhatsApp account yet."
-                  : "Link your WhatsApp device to load your WhatsApp Groups automatically."}
-              </p>
-            )}
-          </div>
 
-          {/* Saved WhatsApp Contacts / Numbers */}
-          <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#09090B] dark:text-zinc-100">
-                <UserRound className="h-3.5 w-3.5" />
-                <span>
+            {/* Saved Contacts Row */}
+            <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
                   Saved Contacts
                   {(session?.contacts?.length || 0) > 0
                     ? ` (${session?.contacts?.length})`
                     : ""}
                 </span>
-              </span>
-              <div className="flex items-center gap-1.5">
-                {(session?.contacts?.length || 0) > 0 && (
-                  <input
-                    type="text"
-                    value={contactQuery}
-                    onChange={(e) => setContactQuery(e.target.value)}
-                    placeholder="Search saved contacts..."
-                    className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#09090B] dark:text-zinc-100 focus:outline-none"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setSyncingContacts(true);
-                    await refreshSession();
-                    setSyncingContacts(false);
-                  }}
-                  aria-label="Sync contacts"
-                  className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#52525B] dark:text-zinc-300 inline-flex items-center gap-1 hover:text-[#09090B] dark:hover:text-white cursor-pointer"
-                >
-                  <RefreshCw
-                    className={`h-3 w-3 ${syncingContacts ? "animate-spin" : ""}`}
-                  />
-                  <span>Sync</span>
-                </button>
-              </div>
-            </div>
-            {filteredContacts.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                {filteredContacts.map((c) => {
-                  const active = selectedTargets.some((t) => t.jid === c.jid);
-                  return (
-                    <button
-                      key={c.jid}
-                      type="button"
-                      onClick={() => toggleContactTarget(c)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                        active
-                          ? "bg-[#09090B] text-white border-[#09090B] dark:bg-white dark:text-[#09090B] dark:border-white"
-                          : "bg-white dark:bg-white/[0.05] text-[#52525B] dark:text-zinc-300 border-zinc-200 dark:border-white/[0.12]"
-                      }`}
-                    >
-                      {c.name !== c.phone ? `${c.name} (${c.phone})` : c.phone}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-[#71717A] dark:text-zinc-400">
-                {(session?.contacts?.length || 0) > 0
-                  ? "No saved contacts match your search."
-                  : "Syncing saved WhatsApp contacts — tap Sync in a few seconds, or add any number above."}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-              Schedule Label (optional)
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Morning Report"
-              className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-              Message Text
-            </label>
-            <textarea
-              rows={5}
-              value={messageText}
-              onChange={(e) => setMessageText(e.target.value)}
-              placeholder="Type the exact WhatsApp message to send daily..."
-              className="w-full rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] px-3.5 py-2.5 text-sm text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30 resize-y"
-            />
-          </div>
-
-          {/* File Attachment */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] px-4 py-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Paperclip className="h-4 w-4 text-[#52525B] dark:text-[#8ed5ff] shrink-0" />
-              {attachmentName ? (
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-medium text-[#09090B] dark:text-[#eef4ff] truncate">
-                    {attachmentName}
-                  </span>
+                <div className="flex items-center gap-2">
+                  {(session?.contacts?.length || 0) > 0 && (
+                    <input
+                      type="text"
+                      value={contactQuery}
+                      onChange={(e) => setContactQuery(e.target.value)}
+                      placeholder="Filter contacts"
+                      className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setAttachmentName(undefined);
-                      setAttachmentUrl(undefined);
-                      setAttachmentType(undefined);
+                    onClick={async () => {
+                      setSyncingContacts(true);
+                      await refreshSession();
+                      setSyncingContacts(false);
                     }}
-                    aria-label="Remove file"
-                    className="text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                    className="h-7 px-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <RefreshCw
+                      className={`h-3 w-3 ${syncingContacts ? "animate-spin" : ""}`}
+                    />
+                    <span>Sync</span>
                   </button>
                 </div>
+              </div>
+              {filteredContacts.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                  {filteredContacts.map((c) => {
+                    const active = selectedTargets.some((t) => t.jid === c.jid);
+                    return (
+                      <button
+                        key={c.jid}
+                        type="button"
+                        onClick={() => toggleContactTarget(c)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[var(--text-primary)] text-[var(--bg)]"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {c.name !== c.phone ? `${c.name} (${c.phone})` : c.phone}
+                      </button>
+                    );
+                  })}
+                </div>
               ) : (
-                <span className="text-xs text-[#71717A] dark:text-[#a8bbe0]">
-                  Attach PDF, image, or document (optional)
-                </span>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {(session?.contacts?.length || 0) > 0
+                    ? "No contacts match your filter."
+                    : "Tap Sync to load WhatsApp contacts, or enter any mobile number above."}
+                </p>
               )}
             </div>
+          </section>
 
-            <label className="apple-press inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-white dark:bg-white/[0.08] border border-zinc-200 dark:border-white/[0.16] text-xs font-medium text-[#09090B] dark:text-[#eef4ff] cursor-pointer">
-              <FileText className="h-3.5 w-3.5" />
-              <span>{uploading ? "Uploading..." : "Attach File"}</span>
-              <input
-                type="file"
-                onChange={handleFileUpload}
-                disabled={uploading}
-                className="hidden"
-              />
-            </label>
-          </div>
+          {/* Message Section */}
+          <section className="pt-6 border-t border-[var(--border)] space-y-4">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Message &amp; Attachment
+            </h2>
 
-          {/* Convenient Daily Time & Active Days */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div>
-              <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1.5">
-                Daily Send Time (IST)
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
+                Schedule Label (optional)
               </label>
-              <TimeSelect value={scheduleTime} onChange={setScheduleTime} />
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Morning Report"
+                className="w-full h-10 px-3 rounded-lg border border-[var(--border)] bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-colors"
+              />
             </div>
 
             <div>
-              <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1.5">
-                Repeat Days
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
+                Message
               </label>
-              <div className="flex flex-wrap gap-1.5">
-                {WEEK_DAYS.map((day) => {
-                  const active = activeDays.includes(day);
-                  return (
+              <textarea
+                rows={5}
+                value={messageText}
+                onChange={(e) => setMessageText(e.target.value)}
+                placeholder="Write the exact message to send..."
+                className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-colors resize-y"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <Paperclip className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+                {attachmentName ? (
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm font-medium text-[var(--text-primary)] truncate">
+                      {attachmentName}
+                    </span>
                     <button
-                      key={day}
                       type="button"
-                      onClick={() => toggleDay(day)}
-                      className={`apple-press h-8 px-2.5 rounded-full text-xs font-medium border cursor-pointer ${
-                        active
-                          ? "bg-[#09090B] dark:bg-white text-white dark:text-[#080d1a] border-transparent"
-                          : "bg-white dark:bg-white/[0.05] text-[#52525B] dark:text-[#a8bbe0] border-zinc-200 dark:border-white/[0.14]"
-                      }`}
+                      onClick={() => {
+                        setAttachmentName(undefined);
+                        setAttachmentUrl(undefined);
+                        setAttachmentType(undefined);
+                      }}
+                      aria-label="Remove file"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
-                      {day}
+                      <X className="h-3.5 w-3.5" />
                     </button>
-                  );
-                })}
+                  </div>
+                ) : (
+                  <span className="text-sm text-[var(--text-secondary)]">
+                    Attach PDF, image, or document (optional)
+                  </span>
+                )}
+              </div>
+
+              <label className="apple-press inline-flex items-center h-8 px-3 rounded-full border border-[var(--border)] text-xs font-medium text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-white/[0.06] cursor-pointer">
+                <span>{uploading ? "Uploading..." : "Choose File"}</span>
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+                  disabled={uploading}
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* Schedule Section */}
+          <section className="pt-6 border-t border-[var(--border)] space-y-4">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Schedule
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label className="text-xs font-medium text-[var(--text-secondary)] block mb-2">
+                  Daily Send Time (IST)
+                </label>
+                <TimeSelect value={scheduleTime} onChange={setScheduleTime} />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-[var(--text-secondary)] block mb-2">
+                  Repeat Days
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {WEEK_DAYS.map((day) => {
+                    const active = activeDays.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => toggleDay(day)}
+                        className={`apple-press h-8 px-2.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[var(--text-primary)] text-[var(--bg)]"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-zinc-100 dark:border-white/[0.08]">
-            <Button
-              variant="secondary"
-              size="md"
-              loading={sending}
-              disabled={!hasTargets || !messageText}
-              onClick={handleSendNow}
-              className="w-full sm:w-auto"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>Send Now</span>
-            </Button>
+          {/* Actions */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-4 border-t border-[var(--border)]">
             <Button
               variant="primary"
               size="md"
@@ -579,36 +573,44 @@ export default function DashboardPage() {
               onClick={handleSaveSchedule}
               className="w-full sm:w-auto"
             >
-              <CalendarClock className="h-3.5 w-3.5" />
+              <CalendarClock className="h-4 w-4" />
               <span>Save Daily Schedule</span>
             </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              loading={sending}
+              disabled={!hasTargets || !messageText}
+              onClick={handleSendNow}
+              className="w-full sm:w-auto"
+            >
+              <Send className="h-4 w-4" />
+              <span>Send Now</span>
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Right: Clean WhatsApp Message Preview */}
-      <Card staggerIndex={1} className="lg:col-span-5">
-        <CardHeader>
+        {/* Right: Clean Preview Column */}
+        <aside className="lg:col-span-5 lg:border-l lg:border-[var(--border)] lg:pl-10 space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#09090B] dark:text-[#eef4ff]">
-              WhatsApp Preview
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Preview
             </h2>
-            <p className="text-xs text-[#71717A] dark:text-zinc-400 mt-0.5 tabular-nums">
-              From {session?.displayName} • Daily at {formatTime12h(scheduleTime)} IST
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
+              From {session?.displayName} · Daily at {formatTime12h(scheduleTime)} IST
             </p>
           </div>
-        </CardHeader>
-        <CardContent>
-          <div className="rounded-2xl bg-[#efeae2] dark:bg-[#0b141a] border border-zinc-200/80 dark:border-white/[0.1] p-4 min-h-[260px] flex flex-col justify-end">
-            <div className="ml-auto max-w-[90%] rounded-2xl rounded-tr-sm bg-[#d9fdd3] dark:bg-[#005c4b] px-3.5 py-2.5 text-[#111b21] dark:text-[#e9edef] shadow-xs space-y-2">
+
+          <div className="rounded-2xl bg-[#efeae2] dark:bg-[#0b141a] p-5 min-h-[260px] flex flex-col justify-end">
+            <div className="ml-auto max-w-[90%] rounded-2xl rounded-tr-sm bg-[#d9fdd3] dark:bg-[#005c4b] px-4 py-3 text-[#111b21] dark:text-[#e9edef] space-y-2">
               {attachmentName && (
-                <div className="flex items-center gap-2 rounded-xl bg-black/5 dark:bg-black/25 px-3 py-2 text-xs font-medium">
+                <div className="flex items-center gap-2 rounded-lg bg-black/5 dark:bg-black/25 px-3 py-2 text-xs font-medium">
                   <FileText className="h-4 w-4 shrink-0" />
                   <span className="truncate">{attachmentName}</span>
                 </div>
               )}
-              <p className="text-[13.5px] leading-relaxed whitespace-pre-wrap break-words">
-                {messageText || "Your typed WhatsApp message will appear here..."}
+              <p className="text-[14px] leading-relaxed whitespace-pre-wrap break-words">
+                {messageText || "Your message preview appears here."}
               </p>
               <div className="flex items-center justify-end gap-1 text-[10px] opacity-70 tabular-nums">
                 <span>{formatTime12h(scheduleTime)}</span>
@@ -616,8 +618,7 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </aside>
       </div>
     </div>
   );

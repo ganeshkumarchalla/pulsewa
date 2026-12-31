@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { ChevronDown } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 
 export function formatTime12h(hhmm: string): string {
   const [hStr, mStr] = (hhmm || "09:00").split(":");
@@ -31,6 +33,100 @@ function toTime24(hour12: number, minute: number, period: "AM" | "PM"): string {
 
 const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const MINUTES = Array.from({ length: 60 }, (_, i) => i);
+const PERIODS: ("AM" | "PM")[] = ["AM", "PM"];
+
+function FrostedDropdown<T extends string | number>({
+  value,
+  options,
+  formatOption,
+  onSelect,
+  ariaLabel,
+  compact,
+}: {
+  value: T;
+  options: T[];
+  formatOption: (val: T) => string;
+  onSelect: (val: T) => void;
+  ariaLabel: string;
+  compact: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`apple-press inline-flex items-center justify-between gap-1.5 font-mono tabular-nums text-[var(--text-primary)] border border-[var(--border)] bg-white/70 dark:bg-white/[0.06] backdrop-blur-xl hover:bg-white/95 dark:hover:bg-white/[0.1] transition-colors cursor-pointer ${
+          compact
+            ? "h-7 px-2.5 rounded-lg text-xs min-w-[54px]"
+            : "h-10 px-3 rounded-xl text-sm min-w-[68px]"
+        }`}
+      >
+        <span>{formatOption(value)}</span>
+        <ChevronDown
+          className={`h-3 w-3 text-[var(--text-muted)] transition-transform duration-150 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 4, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.96 }}
+            transition={{ type: "spring", bounce: 0, duration: 0.2 }}
+            className="absolute left-0 top-full mt-1.5 z-50 min-w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200/80 dark:border-white/[0.14] bg-white/85 dark:bg-[#141417]/85 backdrop-blur-2xl shadow-lg p-1"
+          >
+            {options.map((opt) => {
+              const selected = opt === value;
+              return (
+                <button
+                  key={String(opt)}
+                  type="button"
+                  onClick={() => {
+                    onSelect(opt);
+                    setOpen(false);
+                  }}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer ${
+                    selected
+                      ? "bg-[var(--text-primary)] text-[var(--bg)] font-semibold"
+                      : "text-[var(--text-primary)] hover:bg-zinc-900/5 dark:hover:bg-white/10"
+                  }`}
+                >
+                  {formatOption(opt)}
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export function TimeSelect({
   value,
@@ -43,48 +139,33 @@ export function TimeSelect({
 }) {
   const { hour12, minute, period } = parseTime24(value);
 
-  const selectCls = compact
-    ? "h-7 px-2 rounded-lg border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-[#1c1c21] text-xs font-mono tabular-nums text-[#09090B] dark:text-zinc-100 focus:outline-none cursor-pointer"
-    : "h-10 px-3 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-[#1c1c21] text-sm font-mono tabular-nums text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30 cursor-pointer";
-
   return (
     <div className="inline-flex flex-wrap items-center gap-1.5">
-      <select
-        aria-label="Hour"
+      <FrostedDropdown
+        ariaLabel="Hour"
+        compact={compact}
         value={hour12}
-        onChange={(e) => onChange(toTime24(Number(e.target.value), minute, period))}
-        className={selectCls}
-      >
-        {HOURS.map((h) => (
-          <option key={h} value={h}>
-            {String(h).padStart(2, "0")}
-          </option>
-        ))}
-      </select>
-      <span className="text-xs text-[#71717A] dark:text-zinc-400 font-semibold">:</span>
-      <select
-        aria-label="Minute"
+        options={HOURS}
+        formatOption={(h) => String(h).padStart(2, "0")}
+        onSelect={(h) => onChange(toTime24(h, minute, period))}
+      />
+      <span className="text-xs text-[var(--text-muted)] font-semibold">:</span>
+      <FrostedDropdown
+        ariaLabel="Minute"
+        compact={compact}
         value={minute}
-        onChange={(e) => onChange(toTime24(hour12, Number(e.target.value), period))}
-        className={selectCls}
-      >
-        {MINUTES.map((m) => (
-          <option key={m} value={m}>
-            {String(m).padStart(2, "0")}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="AM or PM"
+        options={MINUTES}
+        formatOption={(m) => String(m).padStart(2, "0")}
+        onSelect={(m) => onChange(toTime24(hour12, m, period))}
+      />
+      <FrostedDropdown
+        ariaLabel="AM or PM"
+        compact={compact}
         value={period}
-        onChange={(e) =>
-          onChange(toTime24(hour12, minute, e.target.value as "AM" | "PM"))
-        }
-        className={selectCls}
-      >
-        <option value="AM">AM</option>
-        <option value="PM">PM</option>
-      </select>
+        options={PERIODS}
+        formatOption={(p) => p}
+        onSelect={(p) => onChange(toTime24(hour12, minute, p))}
+      />
     </div>
   );
 }

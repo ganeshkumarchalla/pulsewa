@@ -46,153 +46,150 @@ export default function LandingPage() {
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
     setConnecting(true);
-    await connectWhatsApp({
-      phoneNumber,
-    });
+    await connectWhatsApp({ phoneNumber });
     setConnecting(false);
   };
 
   if (loadingSession || (session?.connected && !needsDeviceLink)) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
+      <div className="min-h-screen flex items-center justify-center text-sm text-[var(--text-secondary)]">
         Opening PulseWA...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-between text-[var(--text-primary)]">
-      <header className="sticky top-0 z-30 h-16 border-b border-zinc-200/75 dark:border-white/[0.14] apple-glass">
+    <div className="min-h-screen flex flex-col justify-between bg-[var(--bg)] text-[var(--text-primary)]">
+      <header className="sticky top-0 z-30 h-14 border-b border-[var(--border)] apple-glass">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 h-full flex items-center justify-between">
           <PulseWaLogo size="sm" showWordmark />
           <button
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="apple-press h-8 w-8 rounded-full border border-zinc-200/80 dark:border-white/[0.14] bg-white/80 dark:bg-white/[0.06] text-[#52525B] dark:text-[#a8bbe0] flex items-center justify-center cursor-pointer"
+            className="apple-press h-8 w-8 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-100 dark:hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
           >
             {theme === "dark" ? (
-              <Sun className="h-3.5 w-3.5" />
+              <Sun className="h-4 w-4" />
             ) : (
-              <Moon className="h-3.5 w-3.5" />
+              <Moon className="h-4 w-4" />
             )}
           </button>
         </div>
       </header>
 
       <main className="flex-1 flex items-center">
-        <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 lg:gap-14 items-center">
+        <div className="max-w-5xl w-full mx-auto px-5 sm:px-8 py-12 sm:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ type: "spring", bounce: 0, duration: 0.45 }}
-              className="lg:col-span-6 space-y-2.5 sm:space-y-4"
+              transition={{ type: "spring", bounce: 0, duration: 0.4 }}
+              className="lg:col-span-6 space-y-4"
             >
-              <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.08] text-[#09090B] dark:text-zinc-100">
-                Automate every WhatsApp update.
+              <h1 className="text-4xl sm:text-[52px] font-semibold tracking-[-0.035em] leading-[1.06] text-[var(--text-primary)]">
+                Daily WhatsApp messages, sent on schedule.
               </h1>
-              <p className="text-sm sm:text-base text-[#52525B] dark:text-zinc-400 leading-relaxed max-w-[46ch]">
-                Connect your WhatsApp number once, type your message, attach your files, and send automatically every day at your chosen time.
+              <p className="text-base sm:text-[17px] text-[var(--text-secondary)] leading-relaxed max-w-[42ch]">
+                Link your WhatsApp once, choose your groups or contacts, attach files, and deliver automatically every day at your chosen time.
               </p>
             </motion.div>
 
-            <div className="lg:col-span-6 lg:max-w-[420px] lg:ml-auto w-full">
+            <div className="lg:col-span-6 lg:border-l lg:border-[var(--border)] lg:pl-14 w-full max-w-md">
               <AnimatePresence mode="wait">
-              {needsDeviceLink && session ? (
-                <motion.div
-                  key="pairing-card"
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.985 }}
-                  transition={{ type: "spring", bounce: 0, duration: 0.38 }}
-                  className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5"
-                >
-                  <div className="space-y-1">
-                    <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-zinc-100">
-                      Link Your WhatsApp
-                    </h2>
-                    <p className="text-xs text-[#71717A] dark:text-zinc-400">
-                      Open WhatsApp on your phone → <strong>Linked Devices → Link a Device → Link with phone number</strong>
-                    </p>
-                  </div>
-
-                  {session.pairingCode && (
-                    <div className="rounded-2xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.12] p-4 text-center space-y-1.5">
-                      <span className="text-[11px] uppercase tracking-wider text-[#71717A] dark:text-zinc-400 block">
-                        8-Digit Pairing Code
-                      </span>
-                      <code className="text-xl sm:text-2xl font-mono font-bold tracking-[0.16em] sm:tracking-[0.22em] text-[#09090B] dark:text-white">
-                        {session.pairingCode}
-                      </code>
+                {needsDeviceLink && session ? (
+                  <motion.div
+                    key="pairing"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ type: "spring", bounce: 0, duration: 0.35 }}
+                    className="space-y-6"
+                  >
+                    <div className="space-y-1.5">
+                      <h2 className="text-xl font-semibold text-[var(--text-primary)]">
+                        Link your WhatsApp
+                      </h2>
+                      <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                        On your phone, open <strong>WhatsApp → Linked Devices → Link a Device</strong> and scan the code or enter the 8-digit pairing code.
+                      </p>
                     </div>
-                  )}
 
-                  {session.qrDataUrl && (
-                    <div className="flex flex-col items-center gap-2.5">
-                      <div className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-xs">
-                        <img
-                          src={session.qrDataUrl}
-                          alt="WhatsApp Linked Device QR"
-                          style={{ imageRendering: "pixelated" }}
-                          className="h-52 w-52 sm:h-56 sm:w-56 block"
-                        />
+                    {session.pairingCode && (
+                      <div className="py-4 border-y border-[var(--border)] space-y-1">
+                        <span className="text-xs font-medium text-[var(--text-muted)] block">
+                          Pairing Code
+                        </span>
+                        <code className="text-3xl font-mono font-semibold tracking-[0.2em] text-[var(--text-primary)]">
+                          {session.pairingCode}
+                        </code>
                       </div>
-                      <span className="text-[11px] text-[#71717A] dark:text-zinc-400">
-                        Scan directly in WhatsApp → Linked Devices
-                      </span>
+                    )}
+
+                    {session.qrDataUrl && (
+                      <div className="space-y-2">
+                        <div className="inline-block bg-white p-3 rounded-xl border border-zinc-200">
+                          <img
+                            src={session.qrDataUrl}
+                            alt="WhatsApp Linked Device QR"
+                            style={{ imageRendering: "pixelated" }}
+                            className="h-52 w-52 sm:h-56 sm:w-56 block"
+                          />
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Point your WhatsApp scanner at this QR code
+                        </p>
+                      </div>
+                    )}
+
+                    {!session.pairingCode && !session.qrDataUrl && (
+                      <p className="text-sm text-[var(--text-secondary)] py-4">
+                        Preparing pairing code...
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-3 pt-1">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        onClick={() => refreshSession()}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Check Link</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="md"
+                        onClick={disconnectWhatsApp}
+                      >
+                        Change Number
+                      </Button>
                     </div>
-                  )}
+                  </motion.div>
+                ) : (
+                  <motion.form
+                    key="connect"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ type: "spring", bounce: 0, duration: 0.35 }}
+                    onSubmit={handleConnect}
+                    className="space-y-6"
+                  >
+                    <div className="space-y-1">
+                      <h2 className="text-xl font-semibold text-[var(--text-primary)]">
+                        Sign in with WhatsApp
+                      </h2>
+                      <p className="text-sm text-[var(--text-secondary)]">
+                        Enter your mobile number to connect or resume your session.
+                      </p>
+                    </div>
 
-                  {!session.pairingCode && !session.qrDataUrl && (
-                    <p className="text-xs text-[#71717A] dark:text-zinc-400 text-center py-4">
-                      Generating pairing code...
-                    </p>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={disconnectWhatsApp}
-                    >
-                      Change Number
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => refreshSession()}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Check Link</span>
-                    </Button>
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.form
-                  key="connect-form"
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.985 }}
-                  transition={{ type: "spring", bounce: 0, duration: 0.38 }}
-                  onSubmit={handleConnect}
-                  className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5"
-                >
-                  <div className="space-y-1">
-                    <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-zinc-100">
-                      Connect WhatsApp
-                    </h2>
-                    <p className="text-xs text-[#71717A] dark:text-zinc-400">
-                      Enter your mobile number to get started
-                    </p>
-                  </div>
-
-                  <div className="space-y-3.5">
-                    <div>
-                      <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1">
-                        WhatsApp Mobile Number
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-[var(--text-primary)] block">
+                        Mobile Number
                       </label>
                       <input
                         type="tel"
@@ -200,31 +197,32 @@ export default function LandingPage() {
                         value={phoneNumber}
                         onChange={(e) => setPhoneNumber(e.target.value)}
                         placeholder="+91 98765 43210"
-                        className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
+                        className="w-full h-11 px-3.5 rounded-lg border border-[var(--border)] bg-transparent text-[15px] font-mono tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-colors"
                       />
                     </div>
-                  </div>
 
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="lg"
-                    loading={connecting}
-                    className="w-full"
-                  >
-                    <span>Connect WhatsApp</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </motion.form>
-              )}
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      loading={connecting}
+                      className="w-full"
+                    >
+                      <span>Continue</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </motion.form>
+                )}
               </AnimatePresence>
             </div>
           </div>
         </div>
       </main>
 
-      <footer className="border-t border-zinc-200/75 dark:border-white/[0.12] py-4 text-center text-xs text-[#71717A] dark:text-zinc-500">
-        PulseWA
+      <footer className="border-t border-[var(--border)] py-4">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 text-xs text-[var(--text-muted)]">
+          PulseWA
+        </div>
       </footer>
     </div>
   );

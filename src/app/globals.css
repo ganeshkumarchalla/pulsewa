@@ -2,29 +2,31 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #F5F5F7;
-  --surface: #FFFFFF;
+  --bg: #FFFFFF;
+  --surface: #FAFAFA;
   --text-primary: #09090B;
   --text-secondary: #52525B;
   --text-muted: #71717A;
-  --glass-bg: rgba(255, 255, 255, 0.84);
-  --glass-border: rgba(228, 228, 231, 0.8);
+  --border: #E4E4E7;
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(228, 228, 231, 0.85);
 }
 
 html.dark {
-  --bg: #0B0B0D;
-  --surface: #141417;
-  --text-primary: #F4F4F5;
+  --bg: #09090B;
+  --surface: #111113;
+  --text-primary: #FAFAFA;
   --text-secondary: #A1A1AA;
   --text-muted: #71717A;
-  --glass-bg: rgba(20, 20, 23, 0.84);
+  --border: rgba(255, 255, 255, 0.1);
+  --glass-bg: rgba(9, 9, 11, 0.88);
   --glass-border: rgba(255, 255, 255, 0.1);
 }
 
 @theme inline {
   --color-background: var(--bg);
   --color-foreground: var(--text-primary);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", var(--font-inter), "Segoe UI", Roboto, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -41,6 +43,7 @@ body {
 h1, h2, h3 {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter), "Segoe UI", Roboto, sans-serif;
   font-optical-sizing: auto;
+  letter-spacing: -0.025em;
 }
 
 .tabular-nums {
@@ -49,48 +52,16 @@ h1, h2, h3 {
 
 .apple-glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border-color: var(--glass-border);
 }
 
-html.dark .liquid-glass {
-  background: var(--surface);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.45);
-}
-
-html.dark .pill-white {
-  background: #FFFFFF;
-  color: #09090B;
-}
-html.dark .pill-white:hover {
-  background: #F4F4F5;
-}
-
 .apple-press {
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
 }
 .apple-press:active:not(:disabled) {
   transform: scale(0.975);
-}
-
-@keyframes appleEnter {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
-    filter: blur(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
-  }
-}
-
-.stagger-in {
-  animation: appleEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--stagger, 0) * 65ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -98,11 +69,5 @@ html.dark .pill-white:hover {
   .apple-press:active:not(:disabled) {
     transition: opacity 150ms ease;
     transform: none !important;
-  }
-  .stagger-in {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-    filter: none !important;
   }
 }
