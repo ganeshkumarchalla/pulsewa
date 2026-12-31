@@ -582,7 +582,7 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
     force: Boolean(usePairingCode),
     usePairingCode: Boolean(usePairingCode),
   });
-  const deadline = Date.now() + 2500;
+  const deadline = Date.now() + (usePairingCode ? 5000 : 2500);
   while (
     Date.now() < deadline &&
     entry.status !== "connected" &&

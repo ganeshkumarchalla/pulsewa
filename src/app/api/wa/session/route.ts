@@ -134,28 +134,29 @@ export async function POST(request: Request) {
       );
     }
 
-    const [existingAccountId, savedCandidates] = await Promise.all([
-      getAuthenticatedAccountId(),
-      findActiveSessionsByPhone(normalized),
-    ]);
-
+    const existingAccountId = await getAuthenticatedAccountId();
     let reusedSession = null;
     let existingWorker = null;
-    const validCandidates = savedCandidates.filter((row) => {
-      const savedExpiresMs = new Date(row.expires_at).getTime();
-      return Number.isNaN(savedExpiresMs) || Date.now() <= savedExpiresMs;
-    });
 
-    if (validCandidates.length > 0) {
-      const statuses = await Promise.all(
-        validCandidates.map((row) => getWorkerSessionStatus(row.account_id))
-      );
-      const matchIdx = statuses.findIndex(
-        (w) => w?.status === "connected" || w?.status === "connecting"
-      );
-      if (matchIdx >= 0) {
-        reusedSession = validCandidates[matchIdx];
-        existingWorker = statuses[matchIdx];
+    // Skip candidate fan-out when explicitly switching an active pairing screen to phone code
+    if (!body.usePairingCode) {
+      const savedCandidates = await findActiveSessionsByPhone(normalized);
+      const validCandidates = savedCandidates.filter((row) => {
+        const savedExpiresMs = new Date(row.expires_at).getTime();
+        return Number.isNaN(savedExpiresMs) || Date.now() <= savedExpiresMs;
+      });
+
+      if (validCandidates.length > 0) {
+        const statuses = await Promise.all(
+          validCandidates.map((row) => getWorkerSessionStatus(row.account_id))
+        );
+        const matchIdx = statuses.findIndex(
+          (w) => w?.status === "connected" || w?.status === "connecting"
+        );
+        if (matchIdx >= 0) {
+          reusedSession = validCandidates[matchIdx];
+          existingWorker = statuses[matchIdx];
+        }
       }
     }
 
