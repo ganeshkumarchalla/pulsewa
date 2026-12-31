@@ -5,6 +5,7 @@ import express from "express";
 import pino from "pino";
 import QRCode from "qrcode";
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
@@ -88,7 +89,11 @@ async function refreshGroups(entry) {
 
 async function startBaileysSession(accountId, phoneNumber) {
   const existing = sessions.get(accountId);
-  if (existing && existing.sock && existing.status === "connected") {
+  if (
+    existing &&
+    existing.sock &&
+    (existing.status === "connected" || existing.status === "pairing")
+  ) {
     return existing;
   }
 
@@ -116,7 +121,9 @@ async function startBaileysSession(accountId, phoneNumber) {
     logger,
     auth: state,
     printQRInTerminal: false,
-    browser: ["PulseWA", "Chrome", "1.0.0"],
+    browser: Browsers.macOS("Chrome"),
+    syncFullHistory: false,
+    markOnlineOnConnect: false,
   });
   entry.sock = sock;
 
