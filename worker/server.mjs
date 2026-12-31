@@ -176,12 +176,18 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
         fs.rmSync(dir, { recursive: true, force: true });
         sessions.delete(accountId);
         await syncAuthStatusToSupabase(accountId, entry);
-      } else {
+      } else if (
+        code === DisconnectReason.restartRequired ||
+        sock.authState.creds.registered
+      ) {
         entry.status = "connecting";
         setTimeout(
           () => startBaileysSession(accountId, phoneNumber, { force: true }),
           code === DisconnectReason.restartRequired ? 250 : 2000
         );
+      } else {
+        // Keep the last code/QR visible without spamming new codes until user retries
+        entry.status = "pairing";
       }
     }
   });
