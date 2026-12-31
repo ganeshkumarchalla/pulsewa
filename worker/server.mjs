@@ -154,6 +154,13 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   if (!dir) {
     throw new Error("Invalid accountId");
   }
+  if (force && existing?.sock) {
+    try {
+      existing.sock.end(undefined);
+    } catch {
+      // Ignore close error
+    }
+  }
   fs.mkdirSync(dir, { recursive: true });
 
   const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -241,7 +248,9 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     logger,
     auth: state,
     printQRInTerminal: false,
-    browser: Browsers.appropriate("PulseWA"),
+    browser: options.usePairingCode
+      ? Browsers.ubuntu("Chrome")
+      : Browsers.appropriate("PulseWA"),
     syncFullHistory: false,
     markOnlineOnConnect: false,
   });
@@ -335,44 +344,50 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     addContacts(inferred);
   });
 
+  let requestedPairingCode = false;
+  let normalizedPairingDigits = "";
   if (!isPaired && phoneNumber && options.usePairingCode) {
     let digits = String(phoneNumber).replace(/[^\d]/g, "");
     if (digits.length === 10) digits = `91${digits}`;
     if (digits.length >= 11) {
-      const requestCode = async (attempt = 0) => {
-        try {
-          if (!sock.authState.creds.registered && !sock.authState.creds.me?.id) {
-            const code = await sock.requestPairingCode(digits);
-            entry.pairingCode = code;
-            entry.qrDataUrl = undefined;
-            syncAuthStatusToSupabase(accountId, entry).catch(() => null);
-          }
-        } catch (err) {
-          if (attempt < 2) {
-            setTimeout(() => requestCode(attempt + 1), 600);
-          } else {
-            console.error("Pairing code error:", err instanceof Error ? err.message : err);
-          }
-        }
-      };
-      setTimeout(() => requestCode(0), 500);
+      normalizedPairingDigits = digits;
     }
   }
 
   sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
-      entry.qrDataUrl = await QRCode.toDataURL(qr, {
-        width: 320,
-        margin: 4,
-        errorCorrectionLevel: "M",
-        color: {
-          dark: "#000000",
-          light: "#FFFFFF",
-        },
-      }).catch(() => undefined);
-      entry.status = "pairing";
-      await syncAuthStatusToSupabase(accountId, entry);
+      if (normalizedPairingDigits && !requestedPairingCode) {
+        requestedPairingCode = true;
+        try {
+          const code = await sock.requestPairingCode(normalizedPairingDigits);
+          entry.pairingCode = code;
+          entry.qrDataUrl = undefined;
+          entry.status = "pairing";
+          syncAuthStatusToSupabase(accountId, entry).catch(() => null);
+        } catch (err) {
+          console.error("Pairing code error:", err instanceof Error ? err.message : err);
+          entry.qrDataUrl = await QRCode.toDataURL(qr, {
+            width: 320,
+            margin: 4,
+            errorCorrectionLevel: "M",
+            color: { dark: "#000000", light: "#FFFFFF" },
+          }).catch(() => undefined);
+          entry.status = "pairing";
+        }
+      } else if (!normalizedPairingDigits) {
+        entry.qrDataUrl = await QRCode.toDataURL(qr, {
+          width: 320,
+          margin: 4,
+          errorCorrectionLevel: "M",
+          color: {
+            dark: "#000000",
+            light: "#FFFFFF",
+          },
+        }).catch(() => undefined);
+        entry.status = "pairing";
+        await syncAuthStatusToSupabase(accountId, entry);
+      }
     }
     if (connection === "open") {
       const wasFirstLink = !isPaired && !entry.sentWelcomeConfirm;
