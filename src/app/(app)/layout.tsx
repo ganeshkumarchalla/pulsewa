@@ -34,7 +34,8 @@ export default function AppShellLayout({
   const needsDeviceLink = Boolean(
     session?.connected &&
       session.workerConfigured &&
-      session.workerStatus !== "connected"
+      session.workerStatus !== "connected" &&
+      session.workerStatus !== "connecting"
   );
 
   React.useEffect(() => {
@@ -46,7 +47,7 @@ export default function AppShellLayout({
   if (loadingSession || !session?.connected || needsDeviceLink) {
     return (
       <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
-        Checking WhatsApp session...
+        Opening PulseWA...
       </div>
     );
   }

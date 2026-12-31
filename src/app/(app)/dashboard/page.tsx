@@ -49,6 +49,14 @@ export default function DashboardPage() {
   const [saving, setSaving] = React.useState(false);
   const [sending, setSending] = React.useState(false);
 
+  React.useEffect(() => {
+    if (session?.workerStatus !== "connecting") return;
+    const timer = setInterval(() => {
+      refreshSession();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [session?.workerStatus, refreshSession]);
+
   const toggleDay = (day: WeekDay) => {
     setActiveDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]

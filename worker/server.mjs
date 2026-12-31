@@ -412,6 +412,12 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
   if (!entry) {
     return res.json({ ok: true, status: "disconnected", groups: [], contacts: [] });
   }
+  if (entry.status === "connecting") {
+    const deadline = Date.now() + 2500;
+    while (Date.now() < deadline && entry.status === "connecting") {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
   if (entry.status === "connected" && entry.groups.length === 0) {
     await refreshGroups(entry);
   }

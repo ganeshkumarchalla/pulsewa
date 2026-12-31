@@ -10,21 +10,30 @@ import { useWa } from "@/context/wa-context";
 
 export default function LandingPage() {
   const router = useRouter();
-  const { theme, toggleTheme, session, connectWhatsApp, refreshSession, disconnectWhatsApp } = useWa();
+  const {
+    theme,
+    toggleTheme,
+    session,
+    loadingSession,
+    connectWhatsApp,
+    refreshSession,
+    disconnectWhatsApp,
+  } = useWa();
   const [phoneNumber, setPhoneNumber] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
 
   const needsDeviceLink = Boolean(
     session?.connected &&
       session.workerConfigured &&
-      session.workerStatus !== "connected"
+      session.workerStatus !== "connected" &&
+      session.workerStatus !== "connecting"
   );
 
   React.useEffect(() => {
-    if (session?.connected && !needsDeviceLink) {
+    if (!loadingSession && session?.connected && !needsDeviceLink) {
       router.replace("/dashboard");
     }
-  }, [session?.connected, needsDeviceLink, router]);
+  }, [loadingSession, session?.connected, needsDeviceLink, router]);
 
   React.useEffect(() => {
     if (!needsDeviceLink) return;
@@ -42,6 +51,14 @@ export default function LandingPage() {
     });
     setConnecting(false);
   };
+
+  if (loadingSession || (session?.connected && !needsDeviceLink)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
+        Opening PulseWA...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col justify-between text-[var(--text-primary)]">
@@ -164,17 +181,17 @@ export default function LandingPage() {
                   className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 shadow-xl space-y-4 sm:space-y-5"
                 >
                   <div className="space-y-1">
-                    <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-[#eef4ff]">
+                    <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-zinc-100">
                       Connect WhatsApp
                     </h2>
-                    <p className="text-xs text-[#71717A] dark:text-[#a8bbe0]">
+                    <p className="text-xs text-[#71717A] dark:text-zinc-400">
                       Enter your mobile number to get started
                     </p>
                   </div>
 
                   <div className="space-y-3.5">
                     <div>
-                      <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
+                      <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1">
                         WhatsApp Mobile Number
                       </label>
                       <input
@@ -183,7 +200,7 @@ export default function LandingPage() {
                         value={phoneNumber}
                         onChange={(e) => setPhoneNumber(e.target.value)}
                         placeholder="+91 98765 43210"
-                        className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
+                        className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
                       />
                     </div>
                   </div>
@@ -206,8 +223,8 @@ export default function LandingPage() {
         </div>
       </main>
 
-      <footer className="border-t border-zinc-200/75 dark:border-white/[0.12] py-4 text-center text-xs text-[#71717A] dark:text-[#6e85b0]">
-        PulseWA • Automated Daily WhatsApp Scheduler
+      <footer className="border-t border-zinc-200/75 dark:border-white/[0.12] py-4 text-center text-xs text-[#71717A] dark:text-zinc-500">
+        PulseWA
       </footer>
     </div>
   );
