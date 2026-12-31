@@ -22,6 +22,7 @@ interface WaContextValue {
     phoneNumber: string;
     displayName?: string;
   }) => Promise<boolean>;
+  logoutBrowser: () => Promise<void>;
   disconnectWhatsApp: () => Promise<void>;
   saveAutomation: (item: Partial<WhatsAppAutomation>) => Promise<boolean>;
   deleteAutomation: (id: string) => Promise<void>;
@@ -178,13 +179,28 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
     [addToast, refreshAll]
   );
 
+  const logoutBrowser = React.useCallback(async () => {
+    await fetch("/api/wa/disconnect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keepSessionActive: true }),
+    });
+    setSession(null);
+    window.sessionStorage.removeItem("pulsewa_ui_snapshot");
+    addToast({
+      title: "Logged out",
+      description: "Your WhatsApp session and daily schedules remain active.",
+      variant: "info",
+    });
+  }, [addToast]);
+
   const disconnectWhatsApp = React.useCallback(async () => {
     await fetch("/api/wa/disconnect", { method: "POST" });
     setSession(null);
     window.sessionStorage.removeItem("pulsewa_ui_snapshot");
     addToast({
       title: "WhatsApp disconnected",
-      description: "Token revoked. Your automations and delivery history remain saved.",
+      description: "Device unlinked. Your delivery logs remain saved.",
       variant: "info",
     });
   }, [addToast]);
@@ -331,6 +347,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
           automations,
           logs,
           connectWhatsApp,
+          logoutBrowser,
           disconnectWhatsApp,
           saveAutomation,
           deleteAutomation,

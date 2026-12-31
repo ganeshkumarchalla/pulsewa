@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Unplug } from "lucide-react";
+import { LogOut, Unplug } from "lucide-react";
 import { useWa } from "@/context/wa-context";
 import { Button } from "@/components/ui/Button";
 
 export default function SettingsPage() {
-  const { session, disconnectWhatsApp } = useWa();
+  const { session, logoutBrowser, disconnectWhatsApp } = useWa();
 
   if (!session) return null;
 
@@ -44,7 +44,11 @@ export default function SettingsPage() {
         </div>
       </dl>
 
-      <div className="pt-4">
+      <div className="pt-4 flex flex-wrap items-center gap-3">
+        <Button variant="secondary" size="md" onClick={logoutBrowser}>
+          <LogOut className="h-4 w-4" />
+          <span>Log Out (Keep Schedules Active)</span>
+        </Button>
         <Button variant="danger" size="md" onClick={disconnectWhatsApp}>
           <Unplug className="h-4 w-4" />
           <span>Disconnect WhatsApp</span>
