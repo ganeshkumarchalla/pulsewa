@@ -43,7 +43,7 @@ export async function GET() {
     });
   }
 
-  if (worker?.waName && worker.waName !== dbSession.display_name) {
+  if (worker?.waName && worker.waName !== "~" && worker.waName !== dbSession.display_name) {
     upsertWaSession({
       accountId: dbSession.account_id,
       displayName: worker.waName,

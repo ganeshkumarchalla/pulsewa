@@ -87,12 +87,16 @@ async function refreshGroups(entry) {
   }
 }
 
-async function startBaileysSession(accountId, phoneNumber) {
+async function startBaileysSession(accountId, phoneNumber, options = {}) {
+  const { force = false } = options;
   const existing = sessions.get(accountId);
   if (
+    !force &&
     existing &&
     existing.sock &&
-    (existing.status === "connected" || existing.status === "pairing")
+    (existing.status === "connected" ||
+      existing.status === "pairing" ||
+      existing.status === "connecting")
   ) {
     return existing;
   }
@@ -158,7 +162,10 @@ async function startBaileysSession(accountId, phoneNumber) {
       entry.status = "connected";
       entry.pairingCode = undefined;
       entry.qrDataUrl = undefined;
-      entry.waName = sock.user?.name || entry.waName;
+      const rawName = sock.user?.name;
+      if (rawName && rawName !== "~") {
+        entry.waName = rawName;
+      }
       entry.waJid = sock.user?.id || entry.waJid;
       await refreshGroups(entry);
     }
@@ -170,8 +177,11 @@ async function startBaileysSession(accountId, phoneNumber) {
         sessions.delete(accountId);
         await syncAuthStatusToSupabase(accountId, entry);
       } else {
-        entry.status = "disconnected";
-        setTimeout(() => startBaileysSession(accountId, phoneNumber), 3000);
+        entry.status = "connecting";
+        setTimeout(
+          () => startBaileysSession(accountId, phoneNumber, { force: true }),
+          code === DisconnectReason.restartRequired ? 250 : 2000
+        );
       }
     }
   });
