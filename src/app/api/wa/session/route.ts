@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
   getWaSession,
+  isSupabaseConfigured,
   listDeliveryLogs,
   listWaAutomations,
   signSessionCookie,
@@ -71,6 +72,17 @@ export async function POST(request: Request) {
       Date.now() + 60 * 24 * 60 * 60 * 1000
     ).toISOString();
 
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Supabase is not configured yet. Add SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables.",
+        },
+        { status: 503 }
+      );
+    }
+
     const saved = await upsertWaSession({
       accountId,
       displayName,
@@ -79,6 +91,16 @@ export async function POST(request: Request) {
       accessToken: platformToken,
       expiresAt,
     });
+
+    if (!saved) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Failed to persist WhatsApp session in Supabase.",
+        },
+        { status: 500 }
+      );
+    }
 
     const cookieStore = await cookies();
     cookieStore.set("pulsewa_session", signSessionCookie({ accountId }), {
