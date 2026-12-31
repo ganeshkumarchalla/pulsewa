@@ -1,5 +1,18 @@
 export type WeekDay = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 
+export interface WhatsAppGroup {
+  jid: string;
+  name: string;
+  participantsCount?: number;
+}
+
+export interface WhatsAppTarget {
+  id: string;
+  type: "group" | "number";
+  name: string;
+  jid: string;
+}
+
 export interface WhatsAppSession {
   accountId: string;
   displayName: string;
@@ -9,6 +22,11 @@ export interface WhatsAppSession {
   connected: boolean;
   connectedAt: string;
   expiresAt: string;
+  workerConfigured?: boolean;
+  workerStatus?: "pairing" | "connected" | "disconnected";
+  pairingCode?: string;
+  qrDataUrl?: string;
+  groups?: WhatsAppGroup[];
 }
 
 export interface WhatsAppAutomation {
@@ -17,6 +35,7 @@ export interface WhatsAppAutomation {
   title: string;
   recipientPhone: string;
   recipientName: string;
+  targets?: WhatsAppTarget[];
   messageText: string;
   attachmentName?: string;
   attachmentUrl?: string;

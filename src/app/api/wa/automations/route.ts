@@ -33,16 +33,28 @@ export async function POST(request: Request) {
     }
 
     const body = (await request.json()) as Partial<WhatsAppAutomation>;
-    const recipientPhone = body.recipientPhone?.trim() || "";
+    const targets = Array.isArray(body.targets) ? body.targets : [];
+    const recipientPhone =
+      body.recipientPhone?.trim() ||
+      targets.map((t) => t.name).join(", ") ||
+      "";
+    const recipientName =
+      body.recipientName?.trim() ||
+      (targets.length > 1
+        ? `${targets[0].name} +${targets.length - 1} more`
+        : targets[0]?.name || recipientPhone);
     const messageText = body.messageText?.trim() || "";
     const scheduleTime =
       body.scheduleTime && TIME_RE.test(body.scheduleTime)
         ? body.scheduleTime
         : "09:00";
 
-    if (!recipientPhone || !messageText) {
+    if ((!recipientPhone && targets.length === 0) || !messageText) {
       return NextResponse.json(
-        { ok: false, error: "Recipient phone and message text are required." },
+        {
+          ok: false,
+          error: "Select at least one WhatsApp group or phone number and enter a message.",
+        },
         { status: 400 }
       );
     }
@@ -50,9 +62,10 @@ export async function POST(request: Request) {
     const item: WhatsAppAutomation = {
       id: body.id || `auto_${Date.now()}`,
       accountId: parsed.accountId,
-      title: body.title?.trim() || `Daily Update to ${body.recipientName || recipientPhone}`,
+      title: body.title?.trim() || `Daily Update to ${recipientName}`,
       recipientPhone,
-      recipientName: body.recipientName?.trim() || recipientPhone,
+      recipientName,
+      targets,
       messageText,
       attachmentName: body.attachmentName,
       attachmentUrl:

@@ -1,5 +1,10 @@
 import crypto from "crypto";
-import { DeliveryLog, WeekDay, WhatsAppAutomation } from "@/types/whatsapp";
+import {
+  DeliveryLog,
+  WeekDay,
+  WhatsAppAutomation,
+  WhatsAppTarget,
+} from "@/types/whatsapp";
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL || "https://yxelmlwtggjgbvjpkmrx.supabase.co";
@@ -186,6 +191,7 @@ interface AutomationRow {
   title: string;
   recipient_phone: string;
   recipient_name: string;
+  targets?: WhatsAppTarget[];
   message_text: string;
   attachment_name: string | null;
   attachment_url: string | null;
@@ -205,6 +211,7 @@ function mapAutomationRow(r: AutomationRow): WhatsAppAutomation {
     title: r.title,
     recipientPhone: r.recipient_phone,
     recipientName: r.recipient_name,
+    targets: Array.isArray(r.targets) ? r.targets : [],
     messageText: r.message_text,
     attachmentName: r.attachment_name || undefined,
     attachmentUrl: r.attachment_url || undefined,
@@ -262,6 +269,7 @@ export async function upsertWaAutomation(
         title: item.title,
         recipient_phone: item.recipientPhone,
         recipient_name: item.recipientName,
+        targets: item.targets || [],
         message_text: item.messageText,
         attachment_name: item.attachmentName || null,
         attachment_url: item.attachmentUrl || null,

@@ -6,6 +6,7 @@ import {
   ToastMessage,
   WhatsAppAutomation,
   WhatsAppSession,
+  WhatsAppTarget,
 } from "@/types/whatsapp";
 import { ToastContainer } from "@/components/ui/Toast";
 
@@ -27,11 +28,13 @@ interface WaContextValue {
     automationId?: string;
     recipientPhone: string;
     recipientName?: string;
+    targets?: WhatsAppTarget[];
     messageText: string;
     attachmentName?: string;
     attachmentUrl?: string;
     attachmentType?: "image" | "document";
   }) => Promise<boolean>;
+  refreshSession: () => Promise<void>;
   addToast: (toast: Omit<ToastMessage, "id">) => void;
 }
 
@@ -199,6 +202,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       automationId?: string;
       recipientPhone: string;
       recipientName?: string;
+      targets?: WhatsAppTarget[];
       messageText: string;
       attachmentName?: string;
       attachmentUrl?: string;
@@ -249,6 +253,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
         saveAutomation,
         deleteAutomation,
         sendNow,
+        refreshSession: refreshAll,
         addToast,
       }}
     >

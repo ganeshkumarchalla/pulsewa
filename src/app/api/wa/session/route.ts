@@ -9,6 +9,11 @@ import {
   upsertWaSession,
   verifySessionCookie,
 } from "@/lib/supabase-wa";
+import {
+  connectWorkerSession,
+  getWorkerSessionStatus,
+  isWorkerConfigured,
+} from "@/lib/wa-worker-client";
 import { normalizePhone } from "@/lib/whatsapp-cloud";
 
 export async function GET() {
@@ -20,10 +25,11 @@ export async function GET() {
     return NextResponse.json({ authenticated: false });
   }
 
-  const [dbSession, automations, logs] = await Promise.all([
+  const [dbSession, automations, logs, worker] = await Promise.all([
     getWaSession(parsed.accountId),
     listWaAutomations(parsed.accountId),
     listDeliveryLogs(parsed.accountId),
+    getWorkerSessionStatus(parsed.accountId),
   ]);
 
   if (!dbSession || dbSession.revoked_at) {
@@ -34,12 +40,17 @@ export async function GET() {
     authenticated: true,
     session: {
       accountId: dbSession.account_id,
-      displayName: dbSession.display_name,
+      displayName: worker?.waName || dbSession.display_name,
       phoneNumber: dbSession.phone_number,
       phoneNumberId: dbSession.phone_number_id,
       connected: true,
       connectedAt: dbSession.connected_at,
       expiresAt: dbSession.expires_at,
+      workerConfigured: isWorkerConfigured(),
+      workerStatus: worker?.status || "disconnected",
+      pairingCode: worker?.pairingCode,
+      qrDataUrl: worker?.qrDataUrl,
+      groups: worker?.groups || [],
     },
     automations,
     logs,
@@ -102,6 +113,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const worker = await connectWorkerSession({
+      accountId,
+      phoneNumber: normalized,
+      displayName,
+    });
+
     const cookieStore = await cookies();
     cookieStore.set("pulsewa_session", signSessionCookie({ accountId }), {
       httpOnly: true,
@@ -116,12 +133,17 @@ export async function POST(request: Request) {
       persistedInSupabase: saved,
       session: {
         accountId,
-        displayName,
+        displayName: worker?.waName || displayName,
         phoneNumber: rawPhone,
         phoneNumberId,
         connected: true,
         connectedAt: new Date().toISOString(),
         expiresAt,
+        workerConfigured: isWorkerConfigured(),
+        workerStatus: worker?.status || "disconnected",
+        pairingCode: worker?.pairingCode,
+        qrDataUrl: worker?.qrDataUrl,
+        groups: worker?.groups || [],
       },
     });
   } catch {

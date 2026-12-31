@@ -1,0 +1,288 @@
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import express from "express";
+import pino from "pino";
+import QRCode from "qrcode";
+import makeWASocket, {
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  useMultiFileAuthState,
+} from "@whiskeysockets/baileys";
+
+const PORT = Number(process.env.PORT || 8080);
+const WORKER_SECRET = process.env.WA_WORKER_SECRET || "";
+const SUPABASE_URL = process.env.SUPABASE_URL || "";
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const AUTH_ROOT = path.resolve(process.env.WA_AUTH_DIR || "./wa-auth");
+
+fs.mkdirSync(AUTH_ROOT, { recursive: true });
+
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+
+const logger = pino({ level: "warn" });
+const sessions = new Map();
+
+function requireAuth(req, res, next) {
+  if (!WORKER_SECRET) {
+    return res.status(503).json({ ok: false, error: "WA_WORKER_SECRET not set" });
+  }
+  const auth = req.headers.authorization || "";
+  const expected = `Bearer ${WORKER_SECRET}`;
+  if (
+    auth.length !== expected.length ||
+    !crypto.timingSafeEqual(Buffer.from(auth), Buffer.from(expected))
+  ) {
+    return res.status(401).json({ ok: false, error: "Unauthorized" });
+  }
+  next();
+}
+
+function supabaseHeaders() {
+  return {
+    apikey: SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+    "Content-Type": "application/json",
+  };
+}
+
+async function syncAuthStatusToSupabase(accountId, state) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return;
+  await fetch(`${SUPABASE_URL}/rest/v1/pulsewa_wa_auth?on_conflict=account_id`, {
+    method: "POST",
+    headers: {
+      ...supabaseHeaders(),
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify({
+      account_id: accountId,
+      pairing_code: state.pairingCode || null,
+      qr_data_url: state.qrDataUrl || null,
+      worker_status: state.status || "disconnected",
+      wa_jid: state.waJid || null,
+      wa_name: state.waName || null,
+      groups_cache: state.groups || [],
+      updated_at: new Date().toISOString(),
+    }),
+  }).catch(() => null);
+}
+
+async function refreshGroups(entry) {
+  if (!entry.sock || entry.status !== "connected") return [];
+  try {
+    const map = await entry.sock.groupFetchAllParticipating();
+    const groups = Object.values(map).map((g) => ({
+      jid: g.id,
+      name: g.subject || g.id,
+      participantsCount: Array.isArray(g.participants) ? g.participants.length : undefined,
+    }));
+    groups.sort((a, b) => a.name.localeCompare(b.name));
+    entry.groups = groups;
+    await syncAuthStatusToSupabase(entry.accountId, entry);
+    return groups;
+  } catch {
+    return entry.groups || [];
+  }
+}
+
+async function startBaileysSession(accountId, phoneNumber) {
+  const existing = sessions.get(accountId);
+  if (existing && existing.sock && existing.status === "connected") {
+    return existing;
+  }
+
+  const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+  fs.mkdirSync(dir, { recursive: true });
+
+  const { state, saveCreds } = await useMultiFileAuthState(dir);
+  const { version } = await fetchLatestBaileysVersion();
+
+  const entry = {
+    accountId,
+    phoneNumber,
+    status: state.creds?.registered ? "connected" : "pairing",
+    pairingCode: undefined,
+    qrDataUrl: undefined,
+    waName: state.creds?.me?.name,
+    waJid: state.creds?.me?.id,
+    groups: [],
+    sock: null,
+  };
+  sessions.set(accountId, entry);
+
+  const sock = makeWASocket({
+    version,
+    logger,
+    auth: state,
+    printQRInTerminal: false,
+    browser: ["PulseWA", "Chrome", "1.0.0"],
+  });
+  entry.sock = sock;
+
+  sock.ev.on("creds.update", saveCreds);
+
+  if (!state.creds?.registered && phoneNumber) {
+    const digits = String(phoneNumber).replace(/[^\d]/g, "");
+    if (digits.length >= 8) {
+      setTimeout(async () => {
+        try {
+          if (!sock.authState.creds.registered) {
+            const code = await sock.requestPairingCode(digits);
+            entry.pairingCode = code;
+            await syncAuthStatusToSupabase(accountId, entry);
+          }
+        } catch {
+          // QR fallback will still be emitted if pairing code fails
+        }
+      }, 1500);
+    }
+  }
+
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect, qr } = update;
+    if (qr) {
+      entry.qrDataUrl = await QRCode.toDataURL(qr).catch(() => undefined);
+      entry.status = "pairing";
+      await syncAuthStatusToSupabase(accountId, entry);
+    }
+    if (connection === "open") {
+      entry.status = "connected";
+      entry.pairingCode = undefined;
+      entry.qrDataUrl = undefined;
+      entry.waName = sock.user?.name || entry.waName;
+      entry.waJid = sock.user?.id || entry.waJid;
+      await refreshGroups(entry);
+    }
+    if (connection === "close") {
+      const code = lastDisconnect?.error?.output?.statusCode;
+      if (code === DisconnectReason.loggedOut) {
+        entry.status = "disconnected";
+        fs.rmSync(dir, { recursive: true, force: true });
+        sessions.delete(accountId);
+        await syncAuthStatusToSupabase(accountId, entry);
+      } else {
+        entry.status = "disconnected";
+        setTimeout(() => startBaileysSession(accountId, phoneNumber), 3000);
+      }
+    }
+  });
+
+  return entry;
+}
+
+async function sendToTargets(entry, { targets, messageText, attachmentUrl, attachmentName, attachmentType }) {
+  const results = [];
+  for (const target of targets) {
+    try {
+      let sent;
+      if (attachmentUrl && attachmentType === "image") {
+        sent = await entry.sock.sendMessage(target.jid, {
+          image: { url: attachmentUrl },
+          caption: messageText,
+        });
+      } else if (attachmentUrl) {
+        sent = await entry.sock.sendMessage(target.jid, {
+          document: { url: attachmentUrl },
+          fileName: attachmentName || "attachment",
+          caption: messageText,
+        });
+      } else {
+        sent = await entry.sock.sendMessage(target.jid, { text: messageText });
+      }
+      results.push({ jid: target.jid, ok: true, messageId: sent?.key?.id });
+    } catch (err) {
+      results.push({
+        jid: target.jid,
+        ok: false,
+        error: err instanceof Error ? err.message : "Failed to send",
+      });
+    }
+  }
+  return results;
+}
+
+app.get("/health", (_req, res) => res.json({ ok: true }));
+
+app.post("/sessions/connect", requireAuth, async (req, res) => {
+  const { accountId, phoneNumber } = req.body || {};
+  if (!accountId) return res.status(400).json({ ok: false, error: "accountId required" });
+  const entry = await startBaileysSession(accountId, phoneNumber);
+  res.json({
+    ok: true,
+    status: entry.status,
+    pairingCode: entry.pairingCode,
+    qrDataUrl: entry.qrDataUrl,
+    waName: entry.waName,
+    waJid: entry.waJid,
+    groups: entry.groups,
+  });
+});
+
+app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
+  const { accountId } = req.params;
+  let entry = sessions.get(accountId);
+  if (!entry) {
+    const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+    if (fs.existsSync(dir)) {
+      entry = await startBaileysSession(accountId);
+    }
+  }
+  if (!entry) {
+    return res.json({ ok: true, status: "disconnected", groups: [] });
+  }
+  if (entry.status === "connected" && entry.groups.length === 0) {
+    await refreshGroups(entry);
+  }
+  res.json({
+    ok: true,
+    status: entry.status,
+    pairingCode: entry.pairingCode,
+    qrDataUrl: entry.qrDataUrl,
+    waName: entry.waName,
+    waJid: entry.waJid,
+    groups: entry.groups,
+  });
+});
+
+app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
+  const { accountId } = req.params;
+  const entry = sessions.get(accountId);
+  if (!entry || !entry.sock || entry.status !== "connected") {
+    return res.status(409).json({
+      ok: false,
+      error: "WhatsApp device is not paired yet. Link your device first.",
+    });
+  }
+  const { targets, messageText, attachmentUrl, attachmentName, attachmentType } =
+    req.body || {};
+  if (!Array.isArray(targets) || targets.length === 0 || !messageText) {
+    return res.status(400).json({ ok: false, error: "targets and messageText required" });
+  }
+  const results = await sendToTargets(entry, {
+    targets,
+    messageText,
+    attachmentUrl,
+    attachmentName,
+    attachmentType,
+  });
+  const anyOk = results.some((r) => r.ok);
+  res.json({ ok: anyOk, results });
+});
+
+app.post("/sessions/:accountId/disconnect", requireAuth, async (req, res) => {
+  const { accountId } = req.params;
+  const entry = sessions.get(accountId);
+  if (entry?.sock) {
+    await entry.sock.logout().catch(() => null);
+  }
+  sessions.delete(accountId);
+  const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+  fs.rmSync(dir, { recursive: true, force: true });
+  await syncAuthStatusToSupabase(accountId, { status: "disconnected", groups: [] });
+  res.json({ ok: true });
+});
+
+app.listen(PORT, () => {
+  console.log(`PulseWA Linked-Devices worker listening on :${PORT}`);
+});

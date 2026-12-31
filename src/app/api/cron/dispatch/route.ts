@@ -4,8 +4,9 @@ import {
   recordDeliveryLog,
   upsertWaAutomation,
 } from "@/lib/supabase-wa";
-import { sendWhatsAppMessage } from "@/lib/whatsapp-cloud";
-import { WeekDay } from "@/types/whatsapp";
+import { normalizePhone, sendWhatsAppMessage } from "@/lib/whatsapp-cloud";
+import { isWorkerConfigured, sendViaWorker } from "@/lib/wa-worker-client";
+import { WeekDay, WhatsAppTarget } from "@/types/whatsapp";
 
 function getIstNow() {
   const now = new Date();
@@ -54,6 +55,51 @@ export async function GET(request: Request) {
       automation.lastSentAt &&
       automation.lastSentAt.startsWith(todayDateStr)
     ) {
+      continue;
+    }
+
+    if (isWorkerConfigured()) {
+      const effectiveTargets: WhatsAppTarget[] =
+        automation.targets && automation.targets.length > 0
+          ? automation.targets
+          : [
+              {
+                id: `num_${normalizePhone(automation.recipientPhone)}`,
+                type: "number",
+                name: automation.recipientName || automation.recipientPhone,
+                jid: `${normalizePhone(automation.recipientPhone)}@s.whatsapp.net`,
+              },
+            ];
+
+      const workerRes = await sendViaWorker({
+        accountId: automation.accountId,
+        targets: effectiveTargets,
+        messageText: automation.messageText,
+        attachmentUrl: automation.attachmentUrl,
+        attachmentName: automation.attachmentName,
+        attachmentType: automation.attachmentType,
+      });
+
+      await recordDeliveryLog({
+        id: `log_${Date.now()}_${automation.id}`,
+        accountId: automation.accountId,
+        automationId: automation.id,
+        recipientPhone: automation.recipientPhone,
+        recipientName: automation.recipientName,
+        messagePreview: automation.messageText.slice(0, 160),
+        attachmentName: automation.attachmentName,
+        status: workerRes.ok ? "Delivered" : "Failed",
+        waMessageId: workerRes.results?.find((r) => r.messageId)?.messageId,
+        sentAt: new Date().toISOString(),
+      });
+
+      if (workerRes.ok) {
+        dispatched += 1;
+        await upsertWaAutomation({
+          ...automation,
+          lastSentAt: new Date().toISOString(),
+        });
+      }
       continue;
     }
 

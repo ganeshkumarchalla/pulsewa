@@ -1,20 +1,33 @@
 "use client";
 
 import * as React from "react";
-import { CalendarClock, FileText, Paperclip, Send, X, CheckCheck } from "lucide-react";
+import {
+  CalendarClock,
+  FileText,
+  Paperclip,
+  Send,
+  X,
+  CheckCheck,
+  Users,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { useWa } from "@/context/wa-context";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { WeekDay } from "@/types/whatsapp";
+import { WeekDay, WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
 
 const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function DashboardPage() {
-  const { session, saveAutomation, sendNow, addToast } = useWa();
+  const { session, saveAutomation, sendNow, refreshSession, addToast } = useWa();
 
   const [title, setTitle] = React.useState("");
   const [recipientName, setRecipientName] = React.useState("");
   const [recipientPhone, setRecipientPhone] = React.useState("");
+  const [selectedTargets, setSelectedTargets] = React.useState<WhatsAppTarget[]>([]);
+  const [groupQuery, setGroupQuery] = React.useState("");
+  const [refreshingLink, setRefreshingLink] = React.useState(false);
   const [messageText, setMessageText] = React.useState("");
   const [scheduleTime, setScheduleTime] = React.useState("09:00");
   const [activeDays, setActiveDays] = React.useState<WeekDay[]>(WEEK_DAYS);
@@ -70,12 +83,80 @@ export default function DashboardPage() {
     }
   };
 
+  const addNumberTarget = () => {
+    const digits = recipientPhone.replace(/[^\d]/g, "");
+    if (digits.length < 8 || digits.length > 15) {
+      addToast({
+        title: "Enter a valid number",
+        description: "Include country code, e.g. +919876543210",
+        variant: "error",
+      });
+      return;
+    }
+    const jid = `${digits}@s.whatsapp.net`;
+    if (selectedTargets.some((t) => t.jid === jid)) return;
+    setSelectedTargets((prev) => [
+      ...prev,
+      {
+        id: `num_${digits}`,
+        type: "number",
+        name: recipientName.trim() || recipientPhone.trim(),
+        jid,
+      },
+    ]);
+    setRecipientPhone("");
+    setRecipientName("");
+  };
+
+  const toggleGroupTarget = (group: WhatsAppGroup) => {
+    setSelectedTargets((prev) =>
+      prev.some((t) => t.jid === group.jid)
+        ? prev.filter((t) => t.jid !== group.jid)
+        : [
+            ...prev,
+            {
+              id: `grp_${group.jid}`,
+              type: "group",
+              name: group.name,
+              jid: group.jid,
+            },
+          ]
+    );
+  };
+
+  const removeTarget = (jid: string) => {
+    setSelectedTargets((prev) => prev.filter((t) => t.jid !== jid));
+  };
+
+  const buildEffectiveTargets = (): WhatsAppTarget[] => {
+    if (selectedTargets.length > 0) return selectedTargets;
+    const digits = recipientPhone.replace(/[^\d]/g, "");
+    if (digits.length >= 8) {
+      return [
+        {
+          id: `num_${digits}`,
+          type: "number",
+          name: recipientName.trim() || recipientPhone.trim(),
+          jid: `${digits}@s.whatsapp.net`,
+        },
+      ];
+    }
+    return [];
+  };
+
   const handleSaveSchedule = async () => {
+    const targets = buildEffectiveTargets();
+    if (targets.length === 0) return;
     setSaving(true);
+    const summaryName =
+      targets.length > 1
+        ? `${targets[0].name} +${targets.length - 1} more`
+        : targets[0].name;
     await saveAutomation({
-      title: title || `Daily to ${recipientName || recipientPhone}`,
-      recipientName: recipientName || recipientPhone,
-      recipientPhone,
+      title: title || `Daily to ${summaryName}`,
+      recipientName: summaryName,
+      recipientPhone: targets.map((t) => t.name).join(", "),
+      targets,
       messageText,
       attachmentName,
       attachmentUrl,
@@ -88,10 +169,17 @@ export default function DashboardPage() {
   };
 
   const handleSendNow = async () => {
+    const targets = buildEffectiveTargets();
+    if (targets.length === 0) return;
     setSending(true);
+    const summaryName =
+      targets.length > 1
+        ? `${targets[0].name} +${targets.length - 1} more`
+        : targets[0].name;
     await sendNow({
-      recipientPhone,
-      recipientName: recipientName || recipientPhone,
+      recipientPhone: targets.map((t) => t.name).join(", "),
+      recipientName: summaryName,
+      targets,
       messageText,
       attachmentName,
       attachmentUrl,
@@ -100,48 +188,188 @@ export default function DashboardPage() {
     setSending(false);
   };
 
+  const filteredGroups = (session?.groups || []).filter((g) =>
+    g.name.toLowerCase().includes(groupQuery.trim().toLowerCase())
+  );
+  const hasTargets =
+    selectedTargets.length > 0 || recipientPhone.replace(/[^\d]/g, "").length >= 8;
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div className="space-y-6">
+      {session?.workerConfigured && session.workerStatus !== "connected" && (
+        <Card staggerIndex={0}>
+          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-[#09090B] dark:text-zinc-100">
+                Link Your WhatsApp Device to Send as {session.displayName}
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-zinc-400">
+                Open WhatsApp on your phone → <strong>Linked Devices → Link a Device → Link with phone number</strong> and enter this code:
+              </p>
+              {session.pairingCode && (
+                <div className="pt-1.5 flex items-center gap-2">
+                  <code className="px-3.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200 dark:border-white/[0.14] text-base font-mono font-semibold tracking-[0.18em] text-[#09090B] dark:text-white">
+                    {session.pairingCode}
+                  </code>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {session.qrDataUrl && (
+                <img
+                  src={session.qrDataUrl}
+                  alt="WhatsApp Linked Device QR"
+                  className="h-20 w-20 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white p-1"
+                />
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={refreshingLink}
+                onClick={async () => {
+                  setRefreshingLink(true);
+                  await refreshSession();
+                  setRefreshingLink(false);
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh Status</span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: Message, File & Schedule Composer */}
       <Card staggerIndex={0} className="lg:col-span-7">
         <CardHeader>
           <div>
-            <h1 className="text-base font-semibold text-[#09090B] dark:text-[#eef4ff] tracking-tight">
+            <h1 className="text-base font-semibold text-[#09090B] dark:text-zinc-100 tracking-tight">
               Daily WhatsApp Scheduler
             </h1>
-            <p className="text-xs text-[#71717A] dark:text-[#a8bbe0] mt-0.5">
-              Type your message, attach a file, and pick your daily time.
+            <p className="text-xs text-[#71717A] dark:text-zinc-400 mt-0.5">
+              Sending as {session?.displayName} • Choose groups or numbers, type your message, and set your daily time.
             </p>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                Recipient Name
+          {/* Selected Targets Chips */}
+          {selectedTargets.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {selectedTargets.map((t) => (
+                <span
+                  key={t.jid}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-100 dark:bg-white/[0.08] text-[#09090B] dark:text-zinc-100 border border-zinc-200/80 dark:border-white/[0.12]"
+                >
+                  {t.type === "group" && <Users className="h-3 w-3 opacity-70" />}
+                  <span>{t.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeTarget(t.jid)}
+                    aria-label={`Remove ${t.name}`}
+                    className="text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Add Phone Number Target */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div className="sm:col-span-5">
+              <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1">
+                Contact / Label
               </label>
               <input
                 type="text"
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="e.g., Team / Client Name"
-                className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                placeholder="e.g., Team Lead"
+                className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
               />
             </div>
 
-            <div>
-              <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                Recipient WhatsApp Number
+            <div className="sm:col-span-5">
+              <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1">
+                Phone Number
               </label>
               <input
                 type="tel"
                 value={recipientPhone}
                 onChange={(e) => setRecipientPhone(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addNumberTarget();
+                  }
+                }}
                 placeholder="+919876543210"
-                className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono text-[#09090B] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
               />
             </div>
+
+            <div className="sm:col-span-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={addNumberTarget}
+                className="w-full h-10"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* WhatsApp Groups Selector */}
+          <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#09090B] dark:text-zinc-100">
+                <Users className="h-3.5 w-3.5" />
+                <span>WhatsApp Groups</span>
+              </span>
+              {(session?.groups?.length || 0) > 0 && (
+                <input
+                  type="text"
+                  value={groupQuery}
+                  onChange={(e) => setGroupQuery(e.target.value)}
+                  placeholder="Filter groups..."
+                  className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#09090B] dark:text-zinc-100 focus:outline-none"
+                />
+              )}
+            </div>
+            {filteredGroups.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                {filteredGroups.map((g) => {
+                  const active = selectedTargets.some((t) => t.jid === g.jid);
+                  return (
+                    <button
+                      key={g.jid}
+                      type="button"
+                      onClick={() => toggleGroupTarget(g)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#09090B] text-white border-[#09090B] dark:bg-white dark:text-[#09090B] dark:border-white"
+                          : "bg-white dark:bg-white/[0.05] text-[#52525B] dark:text-zinc-300 border-zinc-200 dark:border-white/[0.12]"
+                      }`}
+                    >
+                      {g.name}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-[#71717A] dark:text-zinc-400">
+                {session?.workerStatus === "connected"
+                  ? "No groups found on this WhatsApp account yet."
+                  : "Link your WhatsApp device to load your WhatsApp Groups automatically."}
+              </p>
+            )}
           </div>
 
           <div>
@@ -256,7 +484,7 @@ export default function DashboardPage() {
               variant="secondary"
               size="md"
               loading={sending}
-              disabled={!recipientPhone || !messageText}
+              disabled={!hasTargets || !messageText}
               onClick={handleSendNow}
             >
               <Send className="h-3.5 w-3.5" />
@@ -266,7 +494,7 @@ export default function DashboardPage() {
               variant="primary"
               size="md"
               loading={saving}
-              disabled={!recipientPhone || !messageText}
+              disabled={!hasTargets || !messageText}
               onClick={handleSaveSchedule}
             >
               <CalendarClock className="h-3.5 w-3.5" />
@@ -308,6 +536,7 @@ export default function DashboardPage() {
           </div>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

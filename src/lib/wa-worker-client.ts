@@ -1,0 +1,119 @@
+import { WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
+
+const WA_WORKER_URL = (process.env.WA_WORKER_URL || "").replace(/\/+$/, "");
+const WA_WORKER_SECRET = process.env.WA_WORKER_SECRET || "";
+
+export function isWorkerConfigured(): boolean {
+  return Boolean(WA_WORKER_URL && WA_WORKER_SECRET);
+}
+
+function workerHeaders() {
+  return {
+    Authorization: `Bearer ${WA_WORKER_SECRET}`,
+    "Content-Type": "application/json",
+  };
+}
+
+export interface WorkerStatusResponse {
+  ok: boolean;
+  status: "pairing" | "connected" | "disconnected";
+  pairingCode?: string;
+  qrDataUrl?: string;
+  waName?: string;
+  waJid?: string;
+  groups?: WhatsAppGroup[];
+}
+
+export async function connectWorkerSession(input: {
+  accountId: string;
+  phoneNumber: string;
+  displayName: string;
+}): Promise<WorkerStatusResponse | null> {
+  if (!isWorkerConfigured()) return null;
+  try {
+    const res = await fetch(`${WA_WORKER_URL}/sessions/connect`, {
+      method: "POST",
+      headers: workerHeaders(),
+      body: JSON.stringify(input),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as WorkerStatusResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function getWorkerSessionStatus(
+  accountId: string
+): Promise<WorkerStatusResponse | null> {
+  if (!isWorkerConfigured() || !accountId) return null;
+  try {
+    const res = await fetch(
+      `${WA_WORKER_URL}/sessions/${encodeURIComponent(accountId)}/status`,
+      {
+        headers: workerHeaders(),
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as WorkerStatusResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function disconnectWorkerSession(accountId: string): Promise<void> {
+  if (!isWorkerConfigured() || !accountId) return;
+  await fetch(
+    `${WA_WORKER_URL}/sessions/${encodeURIComponent(accountId)}/disconnect`,
+    {
+      method: "POST",
+      headers: workerHeaders(),
+    }
+  ).catch(() => null);
+}
+
+export async function sendViaWorker(input: {
+  accountId: string;
+  targets: WhatsAppTarget[];
+  messageText: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  attachmentType?: "image" | "document";
+}): Promise<{
+  ok: boolean;
+  results?: { jid: string; ok: boolean; messageId?: string; error?: string }[];
+  error?: string;
+}> {
+  if (!isWorkerConfigured()) {
+    return { ok: false, error: "WhatsApp Linked-Devices worker is not configured." };
+  }
+  try {
+    const res = await fetch(
+      `${WA_WORKER_URL}/sessions/${encodeURIComponent(input.accountId)}/send`,
+      {
+        method: "POST",
+        headers: workerHeaders(),
+        body: JSON.stringify({
+          targets: input.targets,
+          messageText: input.messageText,
+          attachmentUrl: input.attachmentUrl,
+          attachmentName: input.attachmentName,
+          attachmentType: input.attachmentType,
+        }),
+      }
+    );
+    const data = (await res.json()) as {
+      ok: boolean;
+      results?: { jid: string; ok: boolean; messageId?: string; error?: string }[];
+      error?: string;
+    };
+    return data;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Worker request failed.",
+    };
+  }
+}
