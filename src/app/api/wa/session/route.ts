@@ -23,18 +23,21 @@ import {
   isWorkerConfigured,
 } from "@/lib/wa-worker-client";
 
-export async function GET() {
+export async function GET(request: Request) {
   const accountId = await getAuthenticatedAccountId();
 
   if (!accountId) {
     return NextResponse.json({ authenticated: false });
   }
 
+  const { searchParams } = new URL(request.url);
+  const forceRefresh = searchParams.get("refresh") === "1";
+
   let [dbSession, automations, logs, worker] = await Promise.all([
     getWaSession(accountId),
     listWaAutomations(accountId),
     listDeliveryLogs(accountId),
-    getWorkerSessionStatus(accountId),
+    getWorkerSessionStatus(accountId, forceRefresh),
   ]);
 
   if (!dbSession || dbSession.revoked_at) {

@@ -47,12 +47,14 @@ export async function connectWorkerSession(input: {
 }
 
 export async function getWorkerSessionStatus(
-  accountId: string
+  accountId: string,
+  forceRefresh = false
 ): Promise<WorkerStatusResponse | null> {
   if (!isWorkerConfigured() || !accountId) return null;
   try {
+    const query = forceRefresh ? "?refresh=1" : "";
     const res = await fetch(
-      `${WA_WORKER_URL}/sessions/${encodeURIComponent(accountId)}/status`,
+      `${WA_WORKER_URL}/sessions/${encodeURIComponent(accountId)}/status${query}`,
       {
         headers: workerHeaders(),
         cache: "no-store",

@@ -47,12 +47,15 @@ export default function DashboardPage() {
   const [sending, setSending] = React.useState(false);
 
   React.useEffect(() => {
-    if (session?.workerStatus !== "connecting") return;
+    if (!session?.connected) return;
+    const intervalMs = session.workerStatus === "connecting" ? 2000 : 20000;
     const timer = setInterval(() => {
-      refreshSession();
-    }, 2000);
+      if (document.visibilityState === "visible") {
+        refreshSession();
+      }
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [session?.workerStatus, refreshSession]);
+  }, [session?.connected, session?.workerStatus, refreshSession]);
 
   const toggleDay = (day: WeekDay) => {
     setActiveDays((prev) =>
@@ -407,7 +410,7 @@ export default function DashboardPage() {
                     type="button"
                     onClick={async () => {
                       setSyncingContacts(true);
-                      await refreshSession();
+                      await refreshSession(true);
                       setSyncingContacts(false);
                     }}
                     className="h-7 px-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"

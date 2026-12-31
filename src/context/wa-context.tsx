@@ -35,7 +35,7 @@ interface WaContextValue {
     attachmentUrl?: string;
     attachmentType?: "image" | "document";
   }) => Promise<boolean>;
-  refreshSession: () => Promise<void>;
+  refreshSession: (forceRefresh?: boolean) => Promise<void>;
   addToast: (toast: Omit<ToastMessage, "id">) => void;
 }
 
@@ -78,9 +78,10 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const refreshAll = React.useCallback(async () => {
+  const refreshAll = React.useCallback(async (forceRefresh = false) => {
     try {
-      const res = await fetch("/api/wa/session", { cache: "no-store" });
+      const url = forceRefresh ? "/api/wa/session?refresh=1" : "/api/wa/session";
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as {
         authenticated: boolean;

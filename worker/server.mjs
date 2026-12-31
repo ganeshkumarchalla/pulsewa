@@ -241,6 +241,59 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     addContacts(contacts);
     addContacts(chats);
   });
+  sock.ev.on("groups.upsert", (newGroups) => {
+    if (!Array.isArray(newGroups) || newGroups.length === 0) return;
+    const byJid = new Map(entry.groups.map((g) => [g.jid, g]));
+    for (const g of newGroups) {
+      if (!g?.id) continue;
+      byJid.set(g.id, {
+        jid: g.id,
+        name: g.subject || g.id,
+        participantsCount: Array.isArray(g.participants)
+          ? g.participants.length
+          : undefined,
+      });
+      if (Array.isArray(g.participants)) {
+        addContacts(
+          g.participants
+            .filter((p) => p?.id?.endsWith("@s.whatsapp.net"))
+            .map((p) => ({ id: p.id, name: p.name, notify: p.notify }))
+        );
+      }
+    }
+    entry.groups = Array.from(byJid.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    syncAuthStatusToSupabase(accountId, entry).catch(() => null);
+  });
+
+  sock.ev.on("groups.update", (updates) => {
+    if (!Array.isArray(updates) || updates.length === 0) return;
+    let changed = false;
+    const byJid = new Map(entry.groups.map((g) => [g.jid, g]));
+    for (const u of updates) {
+      if (!u?.id) continue;
+      const prev = byJid.get(u.id);
+      if (prev && u.subject && u.subject !== prev.name) {
+        byJid.set(u.id, { ...prev, name: u.subject });
+        changed = true;
+      } else if (!prev && u.subject) {
+        byJid.set(u.id, { jid: u.id, name: u.subject });
+        changed = true;
+      }
+    }
+    if (changed) {
+      entry.groups = Array.from(byJid.values()).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+      syncAuthStatusToSupabase(accountId, entry).catch(() => null);
+    }
+  });
+
+  sock.ev.on("group-participants.update", () => {
+    refreshGroups(entry).catch(() => null);
+  });
+
   sock.ev.on("messages.upsert", ({ messages }) => {
     if (!Array.isArray(messages)) return;
     const inferred = messages
@@ -481,9 +534,10 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
       await new Promise((r) => setTimeout(r, 200));
     }
   }
+  const forceRefresh = req.query.refresh === "1";
   if (
     entry.status === "connected" &&
-    (entry.groups.length === 0 || entry.contactsMap.size === 0)
+    (forceRefresh || entry.groups.length === 0 || entry.contactsMap.size === 0)
   ) {
     await refreshGroups(entry);
   }
