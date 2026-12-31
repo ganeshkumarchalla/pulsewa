@@ -11,7 +11,6 @@ export default function LandingPage() {
   const router = useRouter();
   const { theme, toggleTheme, session, connectWhatsApp } = useWa();
   const [phoneNumber, setPhoneNumber] = React.useState("");
-  const [displayName, setDisplayName] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
 
   React.useEffect(() => {
@@ -25,7 +24,6 @@ export default function LandingPage() {
     setConnecting(true);
     const ok = await connectWhatsApp({
       phoneNumber,
-      displayName,
     });
     setConnecting(false);
     if (ok) {
@@ -88,19 +86,6 @@ export default function LandingPage() {
                 <div className="space-y-3.5">
                   <div>
                     <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                      Your Name
-                    </label>
-                    <input
-                      type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g., Ganesh"
-                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
                       WhatsApp Mobile Number
                     </label>
                     <input
@@ -109,7 +94,7 @@ export default function LandingPage() {
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
                       placeholder="+91 98765 43210"
-                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-zinc-400/30"
                     />
                   </div>
                 </div>

@@ -36,6 +36,17 @@ export async function GET() {
     return NextResponse.json({ authenticated: false });
   }
 
+  if (worker?.waName && worker.waName !== dbSession.display_name) {
+    upsertWaSession({
+      accountId: dbSession.account_id,
+      displayName: worker.waName,
+      phoneNumber: dbSession.phone_number,
+      phoneNumberId: dbSession.phone_number_id,
+      accessToken: dbSession.accessToken || `mobile_${dbSession.phone_number_id}`,
+      expiresAt: dbSession.expires_at,
+    }).catch(() => null);
+  }
+
   return NextResponse.json({
     authenticated: true,
     session: {
