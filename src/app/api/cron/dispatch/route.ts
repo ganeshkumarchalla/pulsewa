@@ -4,6 +4,7 @@ import {
   claimAutomationForToday,
   listDueAutomationsWithSessions,
   recordDeliveryLog,
+  releaseAutomationClaim,
   touchWaSessionActivity,
 } from "@/lib/supabase-wa";
 import {
@@ -58,31 +59,44 @@ export async function GET(request: Request) {
 
   const items = await listDueAutomationsWithSessions();
   let dispatched = 0;
+  const details: { id: string; scheduleTime: string; action: string; error?: string }[] = [];
 
   for (const { automation } of items) {
-    if (!automation.activeDays.includes(todayDay)) continue;
+    if (!automation.activeDays.includes(todayDay)) {
+      details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_day" });
+      continue;
+    }
     if (
       exactWindowOnly &&
       !isWithin15MinWindow(automation.scheduleTime, istNow)
     ) {
+      details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_window" });
       continue;
     }
     if (
       automation.lastSentAt &&
       getIstDateString(new Date(automation.lastSentAt)) === todayIstDate
     ) {
+      details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_already_sent" });
       continue;
     }
 
     const claimed = await claimAutomationForToday(automation.id, istDayStartUtcIso);
-    if (!claimed) continue;
+    if (!claimed) {
+      details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_claimed" });
+      continue;
+    }
 
     const effectiveTargets = buildEffectiveTargets(
       automation.targets,
       automation.recipientPhone,
       automation.recipientName
     );
-    if (effectiveTargets.length === 0) continue;
+    if (effectiveTargets.length === 0) {
+      await releaseAutomationClaim(automation.id, automation.lastSentAt);
+      details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_no_targets" });
+      continue;
+    }
 
     const safeAttachmentUrl = sanitizeAttachmentUrl(automation.attachmentUrl);
 
@@ -111,6 +125,16 @@ export async function GET(request: Request) {
     if (workerRes.ok) {
       dispatched += 1;
       await touchWaSessionActivity(automation.accountId);
+      details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "dispatched" });
+    } else {
+      // Release claim on failure so the next 30s tick retries cleanly once worker reconnects
+      await releaseAutomationClaim(automation.id, automation.lastSentAt);
+      details.push({
+        id: automation.id,
+        scheduleTime: automation.scheduleTime,
+        action: "failed_will_retry",
+        error: workerRes.error || workerRes.results?.find((r) => !r.ok)?.error,
+      });
     }
   }
 
@@ -122,5 +146,6 @@ export async function GET(request: Request) {
     ).padStart(2, "0")} IST`,
     checkedAutomations: items.length,
     dispatched,
+    details,
   });
 }

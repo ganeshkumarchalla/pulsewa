@@ -365,6 +365,24 @@ export async function deleteWaAutomation(
   return res.ok;
 }
 
+export async function releaseAutomationClaim(
+  id: string,
+  previousLastSentAt?: string
+): Promise<void> {
+  if (!isSupabaseConfigured() || !id) return;
+  await fetch(
+    `${SUPABASE_URL}/rest/v1/pulsewa_automations?id=eq.${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify({
+        last_sent_at: previousLastSentAt || null,
+        updated_at: new Date().toISOString(),
+      }),
+    }
+  ).catch(() => null);
+}
+
 export async function claimAutomationForToday(
   id: string,
   istDayStartUtcIso: string

@@ -63,12 +63,24 @@ export async function POST(request: Request) {
 
     // Prevent IDOR: only reuse body.id if it already belongs to this account
     let safeId = `auto_${crypto.randomUUID()}`;
+    let existingItem: WhatsAppAutomation | undefined;
     if (body.id) {
       const owned = await listWaAutomations(accountId);
-      if (owned.some((a) => a.id === body.id)) {
-        safeId = body.id;
+      existingItem = owned.find((a) => a.id === body.id);
+      if (existingItem) {
+        safeId = existingItem.id;
       }
     }
+
+    // If schedule time changed, reset lastSentAt so it fires at the new time today
+    const timeChanged = Boolean(
+      existingItem && existingItem.scheduleTime !== scheduleTime
+    );
+    const nextLastSentAt = timeChanged
+      ? undefined
+      : existingItem
+      ? existingItem.lastSentAt
+      : body.lastSentAt;
 
     const item: WhatsAppAutomation = {
       id: safeId,
@@ -88,8 +100,8 @@ export async function POST(request: Request) {
           ? (body.activeDays as WeekDay[])
           : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
       enabled: body.enabled ?? true,
-      lastSentAt: body.lastSentAt,
-      createdAt: body.createdAt || new Date().toISOString(),
+      lastSentAt: nextLastSentAt,
+      createdAt: existingItem?.createdAt || body.createdAt || new Date().toISOString(),
     };
 
     const ok = await upsertWaAutomation(item);
