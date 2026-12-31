@@ -697,10 +697,27 @@ async function triggerScheduledDispatch() {
   }
 }
 
-app.listen(PORT, () => {
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection (kept alive):", reason instanceof Error ? reason.message : reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception (kept alive):", err instanceof Error ? err.message : err);
+});
+
+const server = app.listen(PORT, () => {
   console.log(`PulseWA Linked-Devices worker listening on :${PORT}`);
   restoreSavedSessionsOnBoot();
   // Run scheduled daily automation check every 30 seconds (atomic Postgres claim prevents duplicates)
   setTimeout(() => triggerScheduledDispatch(), 5000);
   setInterval(() => triggerScheduledDispatch(), 30 * 1000);
 });
+
+function gracefulShutdown(signal) {
+  console.log(`Received ${signal}, shutting down cleanly...`);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
