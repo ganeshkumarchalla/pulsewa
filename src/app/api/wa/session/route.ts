@@ -59,10 +59,19 @@ export async function GET() {
     });
   }
 
-  if (worker?.waName && worker.waName !== "~" && worker.waName !== dbSession.display_name) {
+  const cleanWorkerName =
+    worker?.waName && worker.waName !== "~" ? worker.waName : undefined;
+  const cleanDbName =
+    dbSession.display_name && dbSession.display_name !== "~"
+      ? dbSession.display_name
+      : undefined;
+  const resolvedDisplayName =
+    cleanWorkerName || cleanDbName || dbSession.phone_number;
+
+  if (resolvedDisplayName !== dbSession.display_name) {
     upsertWaSession({
       accountId: dbSession.account_id,
-      displayName: worker.waName,
+      displayName: resolvedDisplayName,
       phoneNumber: dbSession.phone_number,
       phoneNumberId: dbSession.phone_number_id,
       accessToken: dbSession.accessToken || `mobile_${dbSession.phone_number_id}`,
@@ -74,7 +83,7 @@ export async function GET() {
     authenticated: true,
     session: {
       accountId: dbSession.account_id,
-      displayName: worker?.waName || dbSession.display_name,
+      displayName: resolvedDisplayName,
       phoneNumber: dbSession.phone_number,
       phoneNumberId: dbSession.phone_number_id,
       connected: true,

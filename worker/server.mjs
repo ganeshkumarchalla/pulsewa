@@ -139,13 +139,17 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   }
 
   const isPaired = Boolean(state.creds?.registered || state.creds?.me?.id);
+  const initialName =
+    state.creds?.me?.name && state.creds.me.name !== "~"
+      ? state.creds.me.name
+      : undefined;
   const entry = {
     accountId,
     phoneNumber,
     status: isPaired ? "connecting" : "pairing",
     pairingCode: undefined,
     qrDataUrl: undefined,
-    waName: state.creds?.me?.name,
+    waName: initialName,
     waJid: state.creds?.me?.id,
     groups: [],
     contactsMap: initialContacts,
@@ -207,7 +211,14 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   });
   entry.sock = sock;
 
-  sock.ev.on("creds.update", saveCreds);
+  sock.ev.on("creds.update", async () => {
+    await saveCreds();
+    const updatedName = sock.authState?.creds?.me?.name;
+    if (updatedName && updatedName !== "~" && updatedName !== entry.waName) {
+      entry.waName = updatedName;
+      await syncAuthStatusToSupabase(accountId, entry);
+    }
+  });
   sock.ev.on("contacts.upsert", addContacts);
   sock.ev.on("contacts.update", addContacts);
   sock.ev.on("chats.upsert", addContacts);
@@ -264,7 +275,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       entry.status = "connected";
       entry.pairingCode = undefined;
       entry.qrDataUrl = undefined;
-      const rawName = sock.user?.name;
+      const rawName = sock.user?.name || sock.authState?.creds?.me?.name;
       if (rawName && rawName !== "~") {
         entry.waName = rawName;
       }
