@@ -7,6 +7,7 @@ import {
   listDeliveryLogs,
   listWaAutomations,
   signSessionCookie,
+  softRevokeWaSession,
   upsertWaSession,
 } from "@/lib/supabase-wa";
 import { getAuthenticatedAccountId } from "@/lib/wa-helpers";
@@ -32,6 +33,21 @@ export async function GET() {
   ]);
 
   if (!dbSession || dbSession.revoked_at) {
+    return NextResponse.json({ authenticated: false });
+  }
+
+  // Dissolve session only if automations are stopped/disabled for 5+ days
+  const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+  const hasActiveAutomation = automations.some((a) => a.enabled);
+  const lastActivityMs = new Date(
+    dbSession.connected_at || Date.now()
+  ).getTime();
+  const inactiveOver5Days =
+    Date.now() - new Date(dbSession.expires_at).getTime() > 0 &&
+    Date.now() - lastActivityMs > FIVE_DAYS_MS;
+
+  if (!hasActiveAutomation && inactiveOver5Days) {
+    await softRevokeWaSession(accountId);
     return NextResponse.json({ authenticated: false });
   }
 
@@ -102,7 +118,7 @@ export async function POST(request: Request) {
     const platformToken =
       process.env.META_WHATSAPP_ACCESS_TOKEN || `mobile_${normalized}`;
     const expiresAt = new Date(
-      Date.now() + 60 * 24 * 60 * 60 * 1000
+      Date.now() + 5 * 24 * 60 * 60 * 1000
     ).toISOString();
 
     if (!isSupabaseConfigured()) {
