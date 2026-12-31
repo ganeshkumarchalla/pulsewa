@@ -123,8 +123,9 @@ async function startBaileysSession(accountId, phoneNumber) {
   sock.ev.on("creds.update", saveCreds);
 
   if (!state.creds?.registered && phoneNumber) {
-    const digits = String(phoneNumber).replace(/[^\d]/g, "");
-    if (digits.length >= 8) {
+    let digits = String(phoneNumber).replace(/[^\d]/g, "");
+    if (digits.length === 10) digits = `91${digits}`;
+    if (digits.length >= 11) {
       setTimeout(async () => {
         try {
           if (!sock.authState.creds.registered) {
@@ -132,8 +133,8 @@ async function startBaileysSession(accountId, phoneNumber) {
             entry.pairingCode = code;
             await syncAuthStatusToSupabase(accountId, entry);
           }
-        } catch {
-          // QR fallback will still be emitted if pairing code fails
+        } catch (err) {
+          console.error("Pairing code error:", err instanceof Error ? err.message : err);
         }
       }, 1500);
     }
@@ -208,6 +209,14 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
   const { accountId, phoneNumber } = req.body || {};
   if (!accountId) return res.status(400).json({ ok: false, error: "accountId required" });
   const entry = await startBaileysSession(accountId, phoneNumber);
+  const deadline = Date.now() + 3500;
+  while (
+    Date.now() < deadline &&
+    entry.status !== "connected" &&
+    (!entry.pairingCode || !entry.qrDataUrl)
+  ) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
   res.json({
     ok: true,
     status: entry.status,

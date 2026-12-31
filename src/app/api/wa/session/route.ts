@@ -25,7 +25,7 @@ export async function GET() {
     return NextResponse.json({ authenticated: false });
   }
 
-  const [dbSession, automations, logs, worker] = await Promise.all([
+  let [dbSession, automations, logs, worker] = await Promise.all([
     getWaSession(parsed.accountId),
     listWaAutomations(parsed.accountId),
     listDeliveryLogs(parsed.accountId),
@@ -34,6 +34,14 @@ export async function GET() {
 
   if (!dbSession || dbSession.revoked_at) {
     return NextResponse.json({ authenticated: false });
+  }
+
+  if (isWorkerConfigured() && (!worker || worker.status === "disconnected")) {
+    worker = await connectWorkerSession({
+      accountId: dbSession.account_id,
+      phoneNumber: dbSession.phone_number_id || dbSession.phone_number,
+      displayName: dbSession.display_name,
+    });
   }
 
   if (worker?.waName && worker.waName !== dbSession.display_name) {

@@ -30,6 +30,14 @@ export default function DashboardPage() {
   const [groupQuery, setGroupQuery] = React.useState("");
   const [refreshingLink, setRefreshingLink] = React.useState(false);
   const [messageText, setMessageText] = React.useState("");
+
+  React.useEffect(() => {
+    if (!session?.workerConfigured || session.workerStatus === "connected") return;
+    const timer = setInterval(() => {
+      refreshSession();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [session?.workerConfigured, session?.workerStatus, refreshSession]);
   const [scheduleTime, setScheduleTime] = React.useState("09:00");
   const [activeDays, setActiveDays] = React.useState<WeekDay[]>(WEEK_DAYS);
   const [attachmentName, setAttachmentName] = React.useState<string | undefined>();
