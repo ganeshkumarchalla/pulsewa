@@ -6,6 +6,7 @@ import { useWa } from "@/context/wa-context";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Switch";
 import { Button } from "@/components/ui/Button";
+import { TimeSelect } from "@/components/ui/TimeSelect";
 
 export default function AutomationsPage() {
   const { automations, saveAutomation, deleteAutomation, sendNow } = useWa();
@@ -42,14 +43,12 @@ export default function AutomationsPage() {
                     <h2 className="text-sm font-semibold text-[#09090B] dark:text-[#eef4ff]">
                       {item.title}
                     </h2>
-                    <input
-                      type="time"
+                    <TimeSelect
+                      compact
                       value={item.scheduleTime}
-                      aria-label={`Schedule time for ${item.title}`}
-                      onChange={(e) =>
-                        saveAutomation({ ...item, scheduleTime: e.target.value })
+                      onChange={(next) =>
+                        saveAutomation({ ...item, scheduleTime: next })
                       }
-                      className="h-7 px-2.5 rounded-full bg-zinc-100 dark:bg-white/[0.08] border border-zinc-200/80 dark:border-white/[0.14] text-xs font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
                     />
                   </div>
                   <p className="text-xs text-[#52525B] dark:text-[#a8bbe0]">

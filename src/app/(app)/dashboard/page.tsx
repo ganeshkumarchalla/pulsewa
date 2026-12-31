@@ -15,6 +15,7 @@ import {
 import { useWa } from "@/context/wa-context";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { TimeSelect, formatTime12h } from "@/components/ui/TimeSelect";
 import { WeekDay, WhatsAppGroup, WhatsAppTarget } from "@/types/whatsapp";
 
 const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -442,15 +443,10 @@ export default function DashboardPage() {
           {/* Convenient Daily Time & Active Days */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div>
-              <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1.5">
+              <label className="text-xs font-medium text-[#52525B] dark:text-zinc-400 block mb-1.5">
                 Daily Send Time (IST)
               </label>
-              <input
-                type="time"
-                value={scheduleTime}
-                onChange={(e) => setScheduleTime(e.target.value)}
-                className="h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
-              />
+              <TimeSelect value={scheduleTime} onChange={setScheduleTime} />
             </div>
 
             <div>
@@ -511,8 +507,8 @@ export default function DashboardPage() {
             <h2 className="text-sm font-semibold text-[#09090B] dark:text-[#eef4ff]">
               WhatsApp Preview
             </h2>
-            <p className="text-xs text-[#71717A] dark:text-[#a8bbe0] mt-0.5 tabular-nums">
-              From {session?.displayName} • Daily at {scheduleTime} IST
+            <p className="text-xs text-[#71717A] dark:text-zinc-400 mt-0.5 tabular-nums">
+              From {session?.displayName} • Daily at {formatTime12h(scheduleTime)} IST
             </p>
           </div>
         </CardHeader>
@@ -529,7 +525,7 @@ export default function DashboardPage() {
                 {messageText || "Your typed WhatsApp message will appear here..."}
               </p>
               <div className="flex items-center justify-end gap-1 text-[10px] opacity-70 tabular-nums">
-                <span>{scheduleTime}</span>
+                <span>{formatTime12h(scheduleTime)}</span>
                 <CheckCheck className="h-3.5 w-3.5 text-sky-500" />
               </div>
             </div>

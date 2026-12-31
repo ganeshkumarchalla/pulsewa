@@ -17,8 +17,8 @@ export default function SettingsPage() {
         <h1 className="text-lg font-semibold text-[#09090B] dark:text-[#eef4ff] tracking-tight">
           WhatsApp Session
         </h1>
-        <p className="text-xs text-[#71717A] dark:text-[#a8bbe0] mt-0.5">
-          Manage your encrypted WhatsApp Business connection.
+        <p className="text-xs text-[#71717A] dark:text-zinc-400 mt-0.5">
+          Manage your connected WhatsApp session.
         </p>
       </div>
 
@@ -57,7 +57,7 @@ export default function SettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-[#52525B] dark:text-[#a8bbe0]">
               <ShieldCheck className="h-4 w-4 text-teal-600 dark:text-[#8ed5ff]" />
-              <span>Encrypted in Supabase (automations &amp; logs preserved).</span>
+              <span>Session active (schedules and delivery logs saved).</span>
             </div>
             <Button variant="danger" size="sm" onClick={disconnectWhatsApp}>
               <Unplug className="h-3.5 w-3.5" />

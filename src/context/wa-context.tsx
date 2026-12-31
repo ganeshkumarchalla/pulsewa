@@ -129,7 +129,7 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       await refreshAll();
       addToast({
         title: "WhatsApp connected",
-        description: `Session encrypted and saved for ${data.session.displayName}.`,
+        description: `Connected ${data.session.displayName}.`,
         variant: "success",
       });
       return true;
