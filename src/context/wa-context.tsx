@@ -17,11 +17,8 @@ interface WaContextValue {
   automations: WhatsAppAutomation[];
   logs: DeliveryLog[];
   connectWhatsApp: (input: {
-    phoneNumberId: string;
-    accessToken: string;
-    wabaId?: string;
+    phoneNumber: string;
     displayName?: string;
-    phoneNumber?: string;
   }) => Promise<boolean>;
   disconnectWhatsApp: () => Promise<void>;
   saveAutomation: (item: Partial<WhatsAppAutomation>) => Promise<boolean>;
@@ -105,11 +102,8 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
 
   const connectWhatsApp = React.useCallback(
     async (input: {
-      phoneNumberId: string;
-      accessToken: string;
-      wabaId?: string;
+      phoneNumber: string;
       displayName?: string;
-      phoneNumber?: string;
     }) => {
       const res = await fetch("/api/wa/session", {
         method: "POST",

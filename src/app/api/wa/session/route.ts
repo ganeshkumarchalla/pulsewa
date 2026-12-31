@@ -8,7 +8,7 @@ import {
   upsertWaSession,
   verifySessionCookie,
 } from "@/lib/supabase-wa";
-import { verifyWhatsAppCloudCredentials } from "@/lib/whatsapp-cloud";
+import { normalizePhone } from "@/lib/whatsapp-cloud";
 
 export async function GET() {
   const cookieStore = await cookies();
@@ -25,7 +25,7 @@ export async function GET() {
     listDeliveryLogs(parsed.accountId),
   ]);
 
-  if (!dbSession || !dbSession.accessToken || dbSession.revoked_at) {
+  if (!dbSession || dbSession.revoked_at) {
     return NextResponse.json({ authenticated: false });
   }
 
@@ -36,7 +36,6 @@ export async function GET() {
       displayName: dbSession.display_name,
       phoneNumber: dbSession.phone_number,
       phoneNumberId: dbSession.phone_number_id,
-      wabaId: dbSession.waba_id || undefined,
       connected: true,
       connectedAt: dbSession.connected_at,
       expiresAt: dbSession.expires_at,
@@ -49,39 +48,25 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
-      phoneNumberId?: string;
-      accessToken?: string;
-      wabaId?: string;
-      displayName?: string;
       phoneNumber?: string;
+      displayName?: string;
     };
 
-    const phoneNumberId = body.phoneNumberId?.trim() || "";
-    const accessToken = body.accessToken?.trim() || "";
-
-    if (!phoneNumberId || !accessToken) {
+    const rawPhone = body.phoneNumber?.trim() || "";
+    const normalized = normalizePhone(rawPhone);
+    if (normalized.length < 8 || normalized.length > 15) {
       return NextResponse.json(
-        { ok: false, error: "Phone Number ID and Access Token are required." },
+        { ok: false, error: "Enter a valid mobile number with country code." },
         { status: 400 }
       );
     }
 
-    const verified = await verifyWhatsAppCloudCredentials(
-      phoneNumberId,
-      accessToken
-    );
-    if (!verified.ok) {
-      return NextResponse.json(
-        { ok: false, error: verified.error || "Invalid WhatsApp credentials." },
-        { status: 401 }
-      );
-    }
-
-    const accountId = `wa_${phoneNumberId}`;
-    const displayName =
-      body.displayName?.trim() || verified.verifiedName || "WhatsApp Business";
-    const phoneNumber =
-      body.phoneNumber?.trim() || verified.displayPhone || phoneNumberId;
+    const accountId = `wa_${normalized}`;
+    const displayName = body.displayName?.trim() || rawPhone;
+    const phoneNumberId =
+      process.env.META_WHATSAPP_PHONE_NUMBER_ID || normalized;
+    const platformToken =
+      process.env.META_WHATSAPP_ACCESS_TOKEN || `mobile_${normalized}`;
     const expiresAt = new Date(
       Date.now() + 60 * 24 * 60 * 60 * 1000
     ).toISOString();
@@ -89,22 +74,11 @@ export async function POST(request: Request) {
     const saved = await upsertWaSession({
       accountId,
       displayName,
-      phoneNumber,
+      phoneNumber: rawPhone,
       phoneNumberId,
-      wabaId: body.wabaId?.trim(),
-      accessToken,
+      accessToken: platformToken,
       expiresAt,
     });
-
-    if (!saved) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: "Database storage is not configured (SUPABASE_SERVICE_ROLE_KEY).",
-        },
-        { status: 500 }
-      );
-    }
 
     const cookieStore = await cookies();
     cookieStore.set("pulsewa_session", signSessionCookie({ accountId }), {
@@ -117,12 +91,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
+      persistedInSupabase: saved,
       session: {
         accountId,
         displayName,
-        phoneNumber,
+        phoneNumber: rawPhone,
         phoneNumberId,
-        wabaId: body.wabaId?.trim() || undefined,
         connected: true,
         connectedAt: new Date().toISOString(),
         expiresAt,

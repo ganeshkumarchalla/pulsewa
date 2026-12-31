@@ -10,8 +10,7 @@ import { useWa } from "@/context/wa-context";
 export default function LandingPage() {
   const router = useRouter();
   const { theme, toggleTheme, session, connectWhatsApp } = useWa();
-  const [phoneNumberId, setPhoneNumberId] = React.useState("");
-  const [accessToken, setAccessToken] = React.useState("");
+  const [phoneNumber, setPhoneNumber] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
 
@@ -25,8 +24,7 @@ export default function LandingPage() {
     e.preventDefault();
     setConnecting(true);
     const ok = await connectWhatsApp({
-      phoneNumberId,
-      accessToken,
+      phoneNumber,
       displayName,
     });
     setConnecting(false);
@@ -66,66 +64,52 @@ export default function LandingPage() {
                 Automate every WhatsApp update.
               </h1>
               <p className="text-[15px] sm:text-base text-[#52525B] dark:text-[#a8bbe0] leading-relaxed max-w-[46ch]">
-                Connect your WhatsApp Business account once, type your message, attach your files, and send automatically every day at your chosen time.
+                Connect your WhatsApp number once, type your message, attach your files, and send automatically every day at your chosen time.
               </p>
             </div>
 
             <div
               style={{ "--stagger": 1 } as React.CSSProperties}
-              className="stagger-in lg:col-span-6 lg:max-w-[440px] lg:ml-auto w-full"
+              className="stagger-in lg:col-span-6 lg:max-w-[420px] lg:ml-auto w-full"
             >
               <form
                 onSubmit={handleConnect}
-                className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-4"
+                className="liquid-glass bg-white dark:bg-transparent border border-zinc-200/80 dark:border-white/[0.17] rounded-[28px] p-7 sm:p-8 shadow-xl space-y-5"
               >
                 <div className="space-y-1">
                   <h2 className="text-lg font-semibold tracking-tight text-[#09090B] dark:text-[#eef4ff]">
                     Connect WhatsApp
                   </h2>
                   <p className="text-xs text-[#71717A] dark:text-[#a8bbe0]">
-                    Encrypted session stored in Supabase
+                    Enter your mobile number to get started
                   </p>
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div>
                     <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                      Account Name
+                      Your Name
                     </label>
                     <input
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g., My Business"
+                      placeholder="e.g., Ganesh"
                       className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
                     />
                   </div>
 
                   <div>
                     <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                      WhatsApp Phone Number ID
+                      WhatsApp Mobile Number
                     </label>
                     <input
-                      type="text"
+                      type="tel"
                       required
-                      value={phoneNumberId}
-                      onChange={(e) => setPhoneNumberId(e.target.value)}
-                      placeholder="From Meta WhatsApp Cloud API"
-                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">
-                      Permanent Access Token
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={accessToken}
-                      onChange={(e) => setAccessToken(e.target.value)}
-                      placeholder="EAAG..."
-                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-white/[0.14] bg-white dark:bg-white/[0.05] text-sm font-mono tabular-nums text-[#09090B] dark:text-[#eef4ff] focus:outline-none focus:ring-2 focus:ring-sky-400/30"
                     />
                   </div>
                 </div>
@@ -135,7 +119,7 @@ export default function LandingPage() {
                   variant="primary"
                   size="lg"
                   loading={connecting}
-                  className="w-full mt-2"
+                  className="w-full"
                 >
                   <span>Connect WhatsApp</span>
                   <ArrowRight className="h-4 w-4" />
@@ -147,7 +131,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="border-t border-zinc-200/75 dark:border-white/[0.12] py-4 text-center text-xs text-[#71717A] dark:text-[#6e85b0]">
-        PulseWA • Encrypted WhatsApp Automation
+        PulseWA • Automated Daily WhatsApp Scheduler
       </footer>
     </div>
   );

@@ -45,9 +45,28 @@ export async function POST(request: Request) {
       );
     }
 
+    const phoneNumberId =
+      process.env.META_WHATSAPP_PHONE_NUMBER_ID || dbSession.phone_number_id;
+    const accessToken =
+      process.env.META_WHATSAPP_ACCESS_TOKEN ||
+      (dbSession.accessToken && !dbSession.accessToken.startsWith("mobile_")
+        ? dbSession.accessToken
+        : "");
+
+    if (!accessToken || !phoneNumberId) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Platform WhatsApp gateway is not configured yet (META_WHATSAPP_PHONE_NUMBER_ID / META_WHATSAPP_ACCESS_TOKEN).",
+        },
+        { status: 503 }
+      );
+    }
+
     const res = await sendWhatsAppMessage({
-      phoneNumberId: dbSession.phone_number_id,
-      accessToken: dbSession.accessToken,
+      phoneNumberId,
+      accessToken,
       recipientPhone,
       messageText,
       attachmentUrl:

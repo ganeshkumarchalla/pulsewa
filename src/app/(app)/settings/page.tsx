@@ -38,10 +38,10 @@ export default function SettingsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl bg-zinc-50/70 dark:bg-white/[0.04] border border-zinc-200/70 dark:border-white/[0.08] p-4 text-xs">
             <div>
               <span className="text-[#71717A] dark:text-[#a8bbe0] block">
-                Phone Number ID
+                Connected Mobile Number
               </span>
               <code className="font-mono text-[#09090B] dark:text-[#eef4ff] mt-0.5 block">
-                {session.phoneNumberId}
+                {session.phoneNumber}
               </code>
             </div>
             <div>

@@ -57,9 +57,16 @@ export async function GET(request: Request) {
       continue;
     }
 
+    const effPhoneId =
+      process.env.META_WHATSAPP_PHONE_NUMBER_ID || phoneNumberId;
+    const effToken =
+      process.env.META_WHATSAPP_ACCESS_TOKEN ||
+      (accessToken && !accessToken.startsWith("mobile_") ? accessToken : "");
+    if (!effToken || !effPhoneId) continue;
+
     const res = await sendWhatsAppMessage({
-      phoneNumberId,
-      accessToken,
+      phoneNumberId: effPhoneId,
+      accessToken: effToken,
       recipientPhone: automation.recipientPhone,
       messageText: automation.messageText,
       attachmentUrl: automation.attachmentUrl,
