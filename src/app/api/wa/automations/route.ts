@@ -72,11 +72,28 @@ export async function POST(request: Request) {
       }
     }
 
-    // If schedule time changed, reset lastSentAt so it fires at the new time today
-    const timeChanged = Boolean(
-      existingItem && existingItem.scheduleTime !== scheduleTime
+    const VALID_WEEK_DAYS: WeekDay[] = [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ];
+    const sanitizedDays = Array.isArray(body.activeDays)
+      ? VALID_WEEK_DAYS.filter((d) => (body.activeDays as WeekDay[]).includes(d))
+      : [];
+    const activeDays: WeekDay[] =
+      sanitizedDays.length > 0 ? sanitizedDays : VALID_WEEK_DAYS;
+
+    // If schedule time or active days changed, reset lastSentAt so it fires at the new schedule
+    const scheduleChanged = Boolean(
+      existingItem &&
+        (existingItem.scheduleTime !== scheduleTime ||
+          existingItem.activeDays.join(",") !== activeDays.join(","))
     );
-    const nextLastSentAt = timeChanged
+    const nextLastSentAt = scheduleChanged
       ? undefined
       : existingItem
       ? existingItem.lastSentAt
@@ -95,11 +112,8 @@ export async function POST(request: Request) {
       attachmentType: body.attachmentType,
       scheduleTime,
       timezone: "IST — Asia/Kolkata",
-      activeDays:
-        Array.isArray(body.activeDays) && body.activeDays.length > 0
-          ? (body.activeDays as WeekDay[])
-          : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-      enabled: body.enabled ?? true,
+      activeDays,
+      enabled: body.enabled ?? existingItem?.enabled ?? true,
       lastSentAt: nextLastSentAt,
       createdAt: existingItem?.createdAt || body.createdAt || new Date().toISOString(),
     };

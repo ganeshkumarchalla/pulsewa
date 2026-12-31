@@ -126,9 +126,13 @@ export default function DashboardPage() {
   }, [session?.connected, session?.workerStatus, refreshSession]);
 
   const toggleDay = (day: WeekDay) => {
-    setActiveDays((prev) =>
-      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
-    );
+    setActiveDays((prev) => {
+      if (prev.includes(day)) {
+        // Always keep at least one repeat day selected
+        return prev.length > 1 ? prev.filter((d) => d !== day) : prev;
+      }
+      return WEEK_DAYS.filter((d) => prev.includes(d) || d === day);
+    });
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -269,6 +273,9 @@ export default function DashboardPage() {
       targets.length > 1
         ? `${targets[0].name} +${targets.length - 1} more`
         : targets[0].name;
+    const existingForEdit = editingId
+      ? automations.find((a) => a.id === editingId)
+      : undefined;
     const ok = await saveAutomation({
       ...(editingId ? { id: editingId } : {}),
       title: title || `Daily to ${summaryName}`,
@@ -281,7 +288,7 @@ export default function DashboardPage() {
       attachmentType,
       scheduleTime,
       activeDays,
-      enabled: true,
+      enabled: existingForEdit ? existingForEdit.enabled : true,
     });
     setSaving(false);
     if (ok && editingId) {

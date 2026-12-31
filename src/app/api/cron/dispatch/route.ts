@@ -16,19 +16,51 @@ import {
 import { isWorkerConfigured, sendViaWorker } from "@/lib/wa-worker-client";
 import { WeekDay } from "@/types/whatsapp";
 
-function getIstNow() {
-  const now = new Date();
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-  return new Date(utcMs + 5.5 * 3600 * 1000);
+const VALID_DAYS: Set<WeekDay> = new Set([
+  "Sun",
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+]);
+
+function getIstParts(now = new Date()): {
+  day: WeekDay;
+  hour: number;
+  minute: number;
+  dateStr: string;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || "";
+  const rawDay = get("weekday").slice(0, 3) as WeekDay;
+  const day: WeekDay = VALID_DAYS.has(rawDay) ? rawDay : "Mon";
+  const hour = Number(get("hour")) % 24;
+  const minute = Number(get("minute"));
+  const dateStr = `${get("year")}-${get("month")}-${get("day")}`;
+  return { day, hour, minute, dateStr };
 }
 
-const DAY_NAMES: WeekDay[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function isWithin15MinWindow(scheduleHHMM: string, istNow: Date): boolean {
+function isWithin15MinWindow(
+  scheduleHHMM: string,
+  nowHour: number,
+  nowMinute: number
+): boolean {
   const [hh, mm] = scheduleHHMM.split(":").map(Number);
   if (Number.isNaN(hh) || Number.isNaN(mm)) return false;
   const schedMins = hh * 60 + mm;
-  const nowMins = istNow.getHours() * 60 + istNow.getMinutes();
+  const nowMins = nowHour * 60 + nowMinute;
   const diff = nowMins - schedMins;
   return diff >= 0 && diff < 15;
 }
@@ -52,9 +84,9 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const exactWindowOnly = searchParams.get("window") === "15m";
 
-  const istNow = getIstNow();
-  const todayDay = DAY_NAMES[istNow.getDay()];
-  const todayIstDate = getIstDateString(new Date());
+  const ist = getIstParts();
+  const todayDay = ist.day;
+  const todayIstDate = ist.dateStr;
   const istDayStartUtcIso = new Date(`${todayIstDate}T00:00:00+05:30`).toISOString();
 
   const items = await listDueAutomationsWithSessions();
@@ -68,7 +100,7 @@ export async function GET(request: Request) {
     }
     if (
       exactWindowOnly &&
-      !isWithin15MinWindow(automation.scheduleTime, istNow)
+      !isWithin15MinWindow(automation.scheduleTime, ist.hour, ist.minute)
     ) {
       details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_window" });
       continue;
@@ -141,9 +173,10 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ok: true,
     job: "pulsewa-dispatch",
-    istTime: `${String(istNow.getHours()).padStart(2, "0")}:${String(
-      istNow.getMinutes()
+    istTime: `${String(ist.hour).padStart(2, "0")}:${String(
+      ist.minute
     ).padStart(2, "0")} IST`,
+    istDay: todayDay,
     checkedAutomations: items.length,
     dispatched,
     details,
