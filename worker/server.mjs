@@ -328,6 +328,20 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   return entry;
 }
 
+function inferMimeType(fileName) {
+  const lower = String(fileName || "").toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".doc")) return "application/msword";
+  if (lower.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (lower.endsWith(".xls")) return "application/vnd.ms-excel";
+  if (lower.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (lower.endsWith(".csv")) return "text/csv";
+  if (lower.endsWith(".txt")) return "text/plain";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  return "application/octet-stream";
+}
+
 async function resolveTargetJid(sock, rawJid) {
   if (typeof rawJid !== "string") return null;
   const trimmed = rawJid.trim();
@@ -340,14 +354,12 @@ async function resolveTargetJid(sock, rawJid) {
   if (digits.length === 10) digits = `91${digits}`;
   try {
     const check = await sock.onWhatsApp(digits);
-    const match = Array.isArray(check) ? check.find((c) => c?.exists) : null;
-    if (!match?.jid) {
-      return { error: `+${digits} is not registered on WhatsApp.` };
-    }
-    return match.jid;
+    const match = Array.isArray(check) ? check.find((c) => c?.exists && c?.jid) : null;
+    if (match?.jid) return match.jid;
   } catch {
-    return `${digits}@s.whatsapp.net`;
+    // Fall back to direct JID below
   }
+  return `${digits}@s.whatsapp.net`;
 }
 
 async function sendToTargets(entry, { targets, messageText, attachmentUrl, attachmentName, attachmentType }) {
@@ -393,6 +405,7 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
       } else if (safeAttachmentUrl) {
         sent = await entry.sock.sendMessage(resolved, {
           document: { url: safeAttachmentUrl },
+          mimetype: inferMimeType(attachmentName),
           fileName: attachmentName || "attachment",
           caption: messageText,
         });
@@ -488,11 +501,23 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
 
 app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
   const { accountId } = req.params;
-  const entry = sessions.get(accountId);
+  let entry = sessions.get(accountId);
+  if (!entry) {
+    const dir = path.join(AUTH_ROOT, accountId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+    if (fs.existsSync(dir)) {
+      entry = await startBaileysSession(accountId);
+    }
+  }
+  if (entry && entry.status === "connecting") {
+    const deadline = Date.now() + 6000;
+    while (Date.now() < deadline && entry.status === "connecting") {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
   if (!entry || !entry.sock || entry.status !== "connected") {
     return res.status(409).json({
       ok: false,
-      error: "WhatsApp device is not paired yet. Link your device first.",
+      error: "WhatsApp is still reconnecting. Please try again in a few seconds.",
     });
   }
   const { targets, messageText, attachmentUrl, attachmentName, attachmentType } =
@@ -508,7 +533,8 @@ app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
     attachmentType,
   });
   const anyOk = results.some((r) => r.ok);
-  res.json({ ok: anyOk, results });
+  const firstError = results.find((r) => !r.ok)?.error;
+  res.json({ ok: anyOk, results, ...(firstError && !anyOk ? { error: firstError } : {}) });
 });
 
 app.post("/sessions/:accountId/disconnect", requireAuth, async (req, res) => {
@@ -524,6 +550,22 @@ app.post("/sessions/:accountId/disconnect", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+async function restoreSavedSessionsOnBoot() {
+  try {
+    const entries = fs.readdirSync(AUTH_ROOT, { withFileTypes: true });
+    for (const dirent of entries) {
+      if (!dirent.isDirectory()) continue;
+      const credsPath = path.join(AUTH_ROOT, dirent.name, "creds.json");
+      if (fs.existsSync(credsPath)) {
+        startBaileysSession(dirent.name).catch(() => null);
+      }
+    }
+  } catch {
+    // Ignore boot scan error
+  }
+}
+
 app.listen(PORT, () => {
   console.log(`PulseWA Linked-Devices worker listening on :${PORT}`);
+  restoreSavedSessionsOnBoot();
 });
