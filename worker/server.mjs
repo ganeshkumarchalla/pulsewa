@@ -227,6 +227,14 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
 
   sock.ev.on("creds.update", async () => {
     await saveCreds();
+    if (
+      (sock.authState?.creds?.registered || sock.authState?.creds?.me?.id) &&
+      entry.status === "pairing"
+    ) {
+      entry.status = "connecting";
+      entry.pairingCode = undefined;
+      entry.qrDataUrl = undefined;
+    }
     const updatedName = sock.authState?.creds?.me?.name;
     if (updatedName && updatedName !== "~" && updatedName !== entry.waName) {
       entry.waName = updatedName;
@@ -367,6 +375,8 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
         sock.authState.creds.me?.id
       ) {
         entry.status = "connecting";
+        entry.pairingCode = undefined;
+        entry.qrDataUrl = undefined;
         setTimeout(
           () => startBaileysSession(accountId, phoneNumber, { force: true }),
           code === DisconnectReason.restartRequired ? 250 : 1500

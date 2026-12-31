@@ -6,6 +6,7 @@ import { ArrowRight, Moon, Sun, RefreshCw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { PulseWaLogo } from "@/components/ui/PulseWaLogo";
 import { Button } from "@/components/ui/Button";
+import { DropletsLoader } from "@/components/ui/DropletsLoader";
 import { useWa } from "@/context/wa-context";
 
 export default function LandingPage() {
@@ -22,6 +23,12 @@ export default function LandingPage() {
   const [phoneNumber, setPhoneNumber] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
 
+  const isLinkingHandshake = Boolean(
+    session?.connected &&
+      session.workerConfigured &&
+      session.workerStatus === "connecting"
+  );
+
   const needsDeviceLink = Boolean(
     session?.connected &&
       session.workerConfigured &&
@@ -30,18 +37,18 @@ export default function LandingPage() {
   );
 
   React.useEffect(() => {
-    if (!loadingSession && session?.connected && !needsDeviceLink) {
+    if (!loadingSession && session?.connected && !needsDeviceLink && !isLinkingHandshake) {
       router.replace("/dashboard");
     }
-  }, [loadingSession, session?.connected, needsDeviceLink, router]);
+  }, [loadingSession, session?.connected, needsDeviceLink, isLinkingHandshake, router]);
 
   React.useEffect(() => {
-    if (!needsDeviceLink) return;
+    if (!needsDeviceLink && !isLinkingHandshake) return;
     const timer = setInterval(() => {
       refreshSession();
     }, 1000);
     return () => clearInterval(timer);
-  }, [needsDeviceLink, refreshSession]);
+  }, [needsDeviceLink, isLinkingHandshake, refreshSession]);
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,10 +57,10 @@ export default function LandingPage() {
     setConnecting(false);
   };
 
-  if (loadingSession || (session?.connected && !needsDeviceLink)) {
+  if (loadingSession || (session?.connected && !needsDeviceLink && !isLinkingHandshake)) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-[var(--text-secondary)]">
-        Opening PulseWA...
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]">
+        <DropletsLoader label="Opening PulseWA..." />
       </div>
     );
   }
@@ -97,7 +104,18 @@ export default function LandingPage() {
 
             <div className="lg:col-span-6 lg:border-l lg:border-[var(--border)] lg:pl-14 w-full max-w-md">
               <AnimatePresence mode="wait">
-                {needsDeviceLink && session ? (
+                {isLinkingHandshake ? (
+                  <motion.div
+                    key="connecting-droplets"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ type: "spring", bounce: 0, duration: 0.32 }}
+                    className="py-6"
+                  >
+                    <DropletsLoader label="Connecting your WhatsApp..." />
+                  </motion.div>
+                ) : needsDeviceLink && session ? (
                   <motion.div
                     key="pairing"
                     initial={{ opacity: 0, y: 10 }}
