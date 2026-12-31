@@ -9,7 +9,9 @@ import {
   X,
   CheckCheck,
   Users,
+  UserRound,
   Plus,
+  RefreshCw,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useWa } from "@/context/wa-context";
@@ -26,7 +28,8 @@ import {
 const WEEK_DAYS: WeekDay[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function DashboardPage() {
-  const { session, saveAutomation, sendNow, addToast } = useWa();
+  const { session, saveAutomation, sendNow, refreshSession, addToast } = useWa();
+  const [syncingContacts, setSyncingContacts] = React.useState(false);
 
   const [title, setTitle] = React.useState("");
   const [recipientName, setRecipientName] = React.useState("");
@@ -378,22 +381,47 @@ export default function DashboardPage() {
             )}
           </div>
 
-          {/* Synced WhatsApp Contacts / Numbers */}
-          {(session?.contacts?.length || 0) > 0 && (
-            <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#09090B] dark:text-zinc-100">
-                  WhatsApp Contacts
+          {/* Saved WhatsApp Contacts / Numbers */}
+          <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.12] bg-zinc-50/70 dark:bg-white/[0.03] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#09090B] dark:text-zinc-100">
+                <UserRound className="h-3.5 w-3.5" />
+                <span>
+                  Saved Contacts
+                  {(session?.contacts?.length || 0) > 0
+                    ? ` (${session?.contacts?.length})`
+                    : ""}
                 </span>
-                <input
-                  type="text"
-                  value={contactQuery}
-                  onChange={(e) => setContactQuery(e.target.value)}
-                  placeholder="Filter contacts..."
-                  className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#09090B] dark:text-zinc-100 focus:outline-none"
-                />
+              </span>
+              <div className="flex items-center gap-1.5">
+                {(session?.contacts?.length || 0) > 0 && (
+                  <input
+                    type="text"
+                    value={contactQuery}
+                    onChange={(e) => setContactQuery(e.target.value)}
+                    placeholder="Search saved contacts..."
+                    className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#09090B] dark:text-zinc-100 focus:outline-none"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setSyncingContacts(true);
+                    await refreshSession();
+                    setSyncingContacts(false);
+                  }}
+                  aria-label="Sync contacts"
+                  className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-xs text-[#52525B] dark:text-zinc-300 inline-flex items-center gap-1 hover:text-[#09090B] dark:hover:text-white cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${syncingContacts ? "animate-spin" : ""}`}
+                  />
+                  <span>Sync</span>
+                </button>
               </div>
-              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+            </div>
+            {filteredContacts.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                 {filteredContacts.map((c) => {
                   const active = selectedTargets.some((t) => t.jid === c.jid);
                   return (
@@ -412,8 +440,14 @@ export default function DashboardPage() {
                   );
                 })}
               </div>
-            </div>
-          )}
+            ) : (
+              <p className="text-xs text-[#71717A] dark:text-zinc-400">
+                {(session?.contacts?.length || 0) > 0
+                  ? "No saved contacts match your search."
+                  : "Syncing saved WhatsApp contacts — tap Sync in a few seconds, or add any number above."}
+              </p>
+            )}
+          </div>
 
           <div>
             <label className="text-xs font-medium text-[#52525B] dark:text-[#a8bbe0] block mb-1">

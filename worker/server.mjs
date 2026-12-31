@@ -104,6 +104,21 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   const { state, saveCreds } = await useMultiFileAuthState(dir);
   const { version } = await fetchLatestBaileysVersion();
 
+  const contactsFile = path.join(dir, "contacts.json");
+  const initialContacts = new Map();
+  try {
+    if (fs.existsSync(contactsFile)) {
+      const saved = JSON.parse(fs.readFileSync(contactsFile, "utf8"));
+      if (Array.isArray(saved)) {
+        for (const c of saved) {
+          if (c?.jid && c?.phone) initialContacts.set(c.jid, c);
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupted cache
+  }
+
   const isPaired = Boolean(state.creds?.registered || state.creds?.me?.id);
   const entry = {
     accountId,
@@ -114,26 +129,51 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     waName: state.creds?.me?.name,
     waJid: state.creds?.me?.id,
     groups: [],
-    contactsMap: new Map(),
+    contactsMap: initialContacts,
     sock: null,
   };
   sessions.set(accountId, entry);
 
+  let saveContactsTimer = null;
+  function persistContactsSoon() {
+    if (saveContactsTimer) return;
+    saveContactsTimer = setTimeout(() => {
+      saveContactsTimer = null;
+      try {
+        const list = Array.from(entry.contactsMap.values()).slice(0, 1000);
+        fs.writeFileSync(contactsFile, JSON.stringify(list), "utf8");
+      } catch {
+        // Ignore disk write error
+      }
+    }, 1000);
+  }
+
   function addContacts(list) {
     if (!Array.isArray(list)) return;
+    let changed = false;
     for (const c of list) {
-      const jid = c?.id;
+      const jid = c?.id || c?.jid;
       if (typeof jid !== "string" || !jid.endsWith("@s.whatsapp.net")) continue;
       const phone = jid.split("@")[0];
       if (!/^\d{8,15}$/.test(phone)) continue;
-      const name = (c.notify || c.name || c.verifiedName || "").trim();
+      const savedName = (c.name || "").trim();
+      const fallbackName = (c.notify || c.verifiedName || "").trim();
       const prev = entry.contactsMap.get(jid);
-      entry.contactsMap.set(jid, {
-        jid,
-        phone: `+${phone}`,
-        name: name || prev?.name || `+${phone}`,
-      });
+      const nextName =
+        savedName ||
+        (prev?.name && prev.name !== prev.phone ? prev.name : "") ||
+        fallbackName ||
+        `+${phone}`;
+      if (!prev || prev.name !== nextName) {
+        entry.contactsMap.set(jid, {
+          jid,
+          phone: `+${phone}`,
+          name: nextName,
+        });
+        changed = true;
+      }
     }
+    if (changed) persistContactsSoon();
   }
 
   const sock = makeWASocket({
@@ -142,7 +182,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     auth: state,
     printQRInTerminal: false,
     browser: ["PulseWA", "Chrome", "14.4.1"],
-    syncFullHistory: false,
+    syncFullHistory: true,
     markOnlineOnConnect: false,
   });
   entry.sock = sock;
@@ -151,7 +191,21 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
   sock.ev.on("contacts.upsert", addContacts);
   sock.ev.on("contacts.update", addContacts);
   sock.ev.on("chats.upsert", addContacts);
-  sock.ev.on("messaging-history.set", ({ contacts }) => addContacts(contacts));
+  sock.ev.on("chats.update", addContacts);
+  sock.ev.on("messaging-history.set", ({ contacts, chats }) => {
+    addContacts(contacts);
+    addContacts(chats);
+  });
+  sock.ev.on("messages.upsert", ({ messages }) => {
+    if (!Array.isArray(messages)) return;
+    const inferred = messages
+      .filter((m) => m?.key?.remoteJid?.endsWith("@s.whatsapp.net"))
+      .map((m) => ({
+        id: m.key.remoteJid,
+        notify: m.pushName,
+      }));
+    addContacts(inferred);
+  });
 
   if (!isPaired && phoneNumber) {
     let digits = String(phoneNumber).replace(/[^\d]/g, "");
@@ -310,8 +364,13 @@ async function sendToTargets(entry, { targets, messageText, attachmentUrl, attac
 function getSortedContacts(entry) {
   if (!entry?.contactsMap) return [];
   return Array.from(entry.contactsMap.values())
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .slice(0, 200);
+    .sort((a, b) => {
+      const aNamed = a.name !== a.phone ? 0 : 1;
+      const bNamed = b.name !== b.phone ? 0 : 1;
+      if (aNamed !== bNamed) return aNamed - bNamed;
+      return a.name.localeCompare(b.name);
+    })
+    .slice(0, 500);
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
