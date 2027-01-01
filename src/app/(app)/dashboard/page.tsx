@@ -166,6 +166,12 @@ export default function DashboardPage() {
         description: data.fileName,
         variant: "success",
       });
+    } catch {
+      addToast({
+        title: "File upload failed",
+        description: "Network error while uploading. Please try again.",
+        variant: "error",
+      });
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -267,54 +273,59 @@ export default function DashboardPage() {
 
   const handleSaveSchedule = async () => {
     const targets = buildEffectiveTargets();
-    if (targets.length === 0) return;
+    if (targets.length === 0 || !messageText.trim()) return;
     setSaving(true);
-    const summaryName =
-      targets.length > 1
-        ? `${targets[0].name} +${targets.length - 1} more`
-        : targets[0].name;
-    const existingForEdit = editingId
-      ? automations.find((a) => a.id === editingId)
-      : undefined;
-    const ok = await saveAutomation({
-      ...(editingId ? { id: editingId } : {}),
-      title: title || `Daily to ${summaryName}`,
-      recipientName: summaryName,
-      recipientPhone: targets.map((t) => t.name).join(", "),
-      targets,
-      messageText,
-      attachmentName,
-      attachmentUrl,
-      attachmentType,
-      scheduleTime,
-      activeDays,
-      enabled: existingForEdit ? existingForEdit.enabled : true,
-    });
-    setSaving(false);
-    if (ok && editingId) {
-      window.history.replaceState(null, "", "/dashboard");
-      setEditingId(null);
+    try {
+      const summaryName =
+        targets.length > 1
+          ? `${targets[0].name} +${targets.length - 1} more`
+          : targets[0].name;
+      const existingForEdit = editingId
+        ? automations.find((a) => a.id === editingId)
+        : undefined;
+      const ok = await saveAutomation({
+        ...(editingId ? { id: editingId } : {}),
+        title: title || `Daily to ${summaryName}`,
+        recipientName: summaryName,
+        recipientPhone: targets.map((t) => t.name).join(", "),
+        targets,
+        messageText: messageText.trim(),
+        attachmentName,
+        attachmentUrl,
+        attachmentType,
+        scheduleTime,
+        activeDays,
+        enabled: existingForEdit ? existingForEdit.enabled : true,
+      });
+      if (ok && editingId) {
+        cancelEdit();
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSendNow = async () => {
     const targets = buildEffectiveTargets();
-    if (targets.length === 0) return;
+    if (targets.length === 0 || !messageText.trim()) return;
     setSending(true);
-    const summaryName =
-      targets.length > 1
-        ? `${targets[0].name} +${targets.length - 1} more`
-        : targets[0].name;
-    await sendNow({
-      recipientPhone: targets.map((t) => t.name).join(", "),
-      recipientName: summaryName,
-      targets,
-      messageText,
-      attachmentName,
-      attachmentUrl,
-      attachmentType,
-    });
-    setSending(false);
+    try {
+      const summaryName =
+        targets.length > 1
+          ? `${targets[0].name} +${targets.length - 1} more`
+          : targets[0].name;
+      await sendNow({
+        recipientPhone: targets.map((t) => t.name).join(", "),
+        recipientName: summaryName,
+        targets,
+        messageText: messageText.trim(),
+        attachmentName,
+        attachmentUrl,
+        attachmentType,
+      });
+    } finally {
+      setSending(false);
+    }
   };
 
   const filteredGroups = (session?.groups || []).filter((g) =>
@@ -453,8 +464,11 @@ export default function DashboardPage() {
                     type="button"
                     onClick={async () => {
                       setSyncingGroups(true);
-                      await refreshSession(true);
-                      setSyncingGroups(false);
+                      try {
+                        await refreshSession(true);
+                      } finally {
+                        setSyncingGroups(false);
+                      }
                     }}
                     className="h-7 px-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
                   >
@@ -515,8 +529,11 @@ export default function DashboardPage() {
                     type="button"
                     onClick={async () => {
                       setSyncingContacts(true);
-                      await refreshSession(true);
-                      setSyncingContacts(false);
+                      try {
+                        await refreshSession(true);
+                      } finally {
+                        setSyncingContacts(false);
+                      }
                     }}
                     className="h-7 px-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
                   >
@@ -677,7 +694,7 @@ export default function DashboardPage() {
               variant="primary"
               size="md"
               loading={saving}
-              disabled={!hasTargets || !messageText}
+              disabled={!hasTargets || !messageText.trim()}
               onClick={handleSaveSchedule}
               className="w-full sm:w-auto"
             >
@@ -688,7 +705,7 @@ export default function DashboardPage() {
               variant="secondary"
               size="md"
               loading={sending}
-              disabled={!hasTargets || !messageText}
+              disabled={!hasTargets || !messageText.trim()}
               onClick={handleSendNow}
               className="w-full sm:w-auto"
             >

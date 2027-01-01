@@ -48,6 +48,10 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = React.useState<WhatsAppSession | null>(null);
   const [loadingSession, setLoadingSession] = React.useState(true);
   const [automations, setAutomations] = React.useState<WhatsAppAutomation[]>([]);
+  const automationsRef = React.useRef<WhatsAppAutomation[]>([]);
+  React.useEffect(() => {
+    automationsRef.current = automations;
+  }, [automations]);
   const [logs, setLogs] = React.useState<DeliveryLog[]>([]);
   const [toasts, setToasts] = React.useState<ToastMessage[]>([]);
 
@@ -145,50 +149,63 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       displayName?: string;
       usePairingCode?: boolean;
     }) => {
-      const res = await fetch("/api/wa/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const data = (await res.json()) as {
-        ok: boolean;
-        session?: WhatsAppSession;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.session) {
+      try {
+        const res = await fetch("/api/wa/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json()) as {
+          ok: boolean;
+          session?: WhatsAppSession;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.session) {
+          addToast({
+            title: "Connection failed",
+            description: data.error || "Enter a valid WhatsApp mobile number.",
+            variant: "error",
+          });
+          return false;
+        }
+        window.sessionStorage.removeItem("pulsewa_ui_snapshot");
+        setAutomations([]);
+        setLogs([]);
+        setSession(data.session);
+        if (
+          !data.session.workerConfigured ||
+          data.session.workerStatus === "connected"
+        ) {
+          refreshAll();
+          addToast({
+            title: "WhatsApp connected",
+            description: `Connected ${data.session.displayName}.`,
+            variant: "success",
+          });
+        }
+        return true;
+      } catch {
         addToast({
           title: "Connection failed",
-          description: data.error || "Enter a valid WhatsApp mobile number.",
+          description: "Network error. Please check your connection and try again.",
           variant: "error",
         });
         return false;
       }
-      window.sessionStorage.removeItem("pulsewa_ui_snapshot");
-      setAutomations([]);
-      setLogs([]);
-      setSession(data.session);
-      if (
-        !data.session.workerConfigured ||
-        data.session.workerStatus === "connected"
-      ) {
-        refreshAll();
-        addToast({
-          title: "WhatsApp connected",
-          description: `Connected ${data.session.displayName}.`,
-          variant: "success",
-        });
-      }
-      return true;
     },
     [addToast, refreshAll]
   );
 
   const logoutBrowser = React.useCallback(async () => {
-    await fetch("/api/wa/disconnect", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keepSessionActive: true }),
-    });
+    try {
+      await fetch("/api/wa/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keepSessionActive: true }),
+      });
+    } catch {
+      // Clear local session state regardless of transient network error
+    }
     setSession(null);
     setAutomations([]);
     setLogs([]);
@@ -201,7 +218,11 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
   }, [addToast]);
 
   const disconnectWhatsApp = React.useCallback(async () => {
-    await fetch("/api/wa/disconnect", { method: "POST" });
+    try {
+      await fetch("/api/wa/disconnect", { method: "POST" });
+    } catch {
+      // Clear local session state regardless of transient network error
+    }
     setSession(null);
     setAutomations([]);
     setLogs([]);
@@ -215,89 +236,112 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
 
   const saveAutomation = React.useCallback(
     async (item: Partial<WhatsAppAutomation>) => {
-      const res = await fetch("/api/wa/automations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(item),
-      });
-      const data = (await res.json()) as {
-        ok: boolean;
-        automation?: WhatsAppAutomation;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.automation) {
+      try {
+        const res = await fetch("/api/wa/automations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(item),
+        });
+        const data = (await res.json()) as {
+          ok: boolean;
+          automation?: WhatsAppAutomation;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.automation) {
+          addToast({
+            title: "Could not save schedule",
+            description: data.error || "Please check all fields.",
+            variant: "error",
+          });
+          return false;
+        }
+        setAutomations((prev) => {
+          const exists = prev.some((a) => a.id === data.automation!.id);
+          const next = exists
+            ? prev.map((a) => (a.id === data.automation!.id ? data.automation! : a))
+            : [data.automation!, ...prev];
+          try {
+            const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
+            if (raw) {
+              const snap = JSON.parse(raw);
+              window.sessionStorage.setItem(
+                "pulsewa_ui_snapshot",
+                JSON.stringify({ ...snap, automations: next })
+              );
+            }
+          } catch {
+            // Ignore storage error
+          }
+          return next;
+        });
+        addToast({
+          title: "Daily WhatsApp schedule saved",
+          description: `Scheduled for ${data.automation.scheduleTime} IST.`,
+          variant: "success",
+        });
+        return true;
+      } catch {
         addToast({
           title: "Could not save schedule",
-          description: data.error || "Please check all fields.",
+          description: "Network error. Please try again.",
           variant: "error",
         });
         return false;
       }
-      setAutomations((prev) => {
-        const exists = prev.some((a) => a.id === data.automation!.id);
-        const next = exists
-          ? prev.map((a) => (a.id === data.automation!.id ? data.automation! : a))
-          : [data.automation!, ...prev];
-        try {
-          const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
-          if (raw) {
-            const snap = JSON.parse(raw);
-            window.sessionStorage.setItem(
-              "pulsewa_ui_snapshot",
-              JSON.stringify({ ...snap, automations: next })
-            );
-          }
-        } catch {
-          // Ignore storage error
-        }
-        return next;
-      });
-      addToast({
-        title: "Daily WhatsApp schedule saved",
-        description: `Scheduled for ${data.automation.scheduleTime} IST.`,
-        variant: "success",
-      });
-      return true;
     },
     [addToast]
   );
 
   const deleteAutomation = React.useCallback(
     async (id: string) => {
-      let previous: WhatsAppAutomation[] = [];
-      setAutomations((prev) => {
-        previous = prev;
-        const next = prev.filter((a) => a.id !== id);
+      const previous = automationsRef.current;
+      const syncSnapshot = (list: WhatsAppAutomation[]) => {
         try {
           const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
           if (raw) {
             const snap = JSON.parse(raw);
             window.sessionStorage.setItem(
               "pulsewa_ui_snapshot",
-              JSON.stringify({ ...snap, automations: next })
+              JSON.stringify({ ...snap, automations: list })
             );
           }
         } catch {
           // Ignore storage error
         }
+      };
+
+      setAutomations((prev) => {
+        const next = prev.filter((a) => a.id !== id);
+        syncSnapshot(next);
         return next;
       });
 
-      const res = await fetch(`/api/wa/automations?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
+      try {
+        const res = await fetch(`/api/wa/automations?id=${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          setAutomations(previous);
+          syncSnapshot(previous);
+          addToast({
+            title: "Could not delete schedule",
+            variant: "error",
+          });
+          return;
+        }
+        addToast({
+          title: "Schedule removed",
+          variant: "info",
+        });
+      } catch {
         setAutomations(previous);
+        syncSnapshot(previous);
         addToast({
           title: "Could not delete schedule",
+          description: "Network error. Please try again.",
           variant: "error",
         });
-        return;
       }
-      addToast({
-        title: "Schedule removed",
-        variant: "info",
-      });
     },
     [addToast]
   );
@@ -313,48 +357,57 @@ export function WaProvider({ children }: { children: React.ReactNode }) {
       attachmentUrl?: string;
       attachmentType?: "image" | "document";
     }) => {
-      const res = await fetch("/api/wa/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const data = (await res.json()) as {
-        ok: boolean;
-        log?: DeliveryLog;
-        error?: string;
-      };
-      if (data.log) {
-        setLogs((prev) => {
-          const next = [data.log!, ...prev];
-          try {
-            const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
-            if (raw) {
-              const snap = JSON.parse(raw);
-              window.sessionStorage.setItem(
-                "pulsewa_ui_snapshot",
-                JSON.stringify({ ...snap, logs: next })
-              );
-            }
-          } catch {
-            // Ignore storage error
-          }
-          return next;
+      try {
+        const res = await fetch("/api/wa/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
         });
-      }
-      if (!res.ok || !data.ok) {
+        const data = (await res.json()) as {
+          ok: boolean;
+          log?: DeliveryLog;
+          error?: string;
+        };
+        if (data.log) {
+          setLogs((prev) => {
+            const next = [data.log!, ...prev];
+            try {
+              const raw = window.sessionStorage.getItem("pulsewa_ui_snapshot");
+              if (raw) {
+                const snap = JSON.parse(raw);
+                window.sessionStorage.setItem(
+                  "pulsewa_ui_snapshot",
+                  JSON.stringify({ ...snap, logs: next })
+                );
+              }
+            } catch {
+              // Ignore storage error
+            }
+            return next;
+          });
+        }
+        if (!res.ok || !data.ok) {
+          addToast({
+            title: "Send failed",
+            description: data.error || "WhatsApp API rejected the message.",
+            variant: "error",
+          });
+          return false;
+        }
+        addToast({
+          title: "WhatsApp message sent",
+          description: `Delivered to ${input.recipientName || input.recipientPhone}.`,
+          variant: "success",
+        });
+        return true;
+      } catch {
         addToast({
           title: "Send failed",
-          description: data.error || "WhatsApp API rejected the message.",
+          description: "Network error. Please try again.",
           variant: "error",
         });
         return false;
       }
-      addToast({
-        title: "WhatsApp message sent",
-        description: `Delivered to ${input.recipientName || input.recipientPhone}.`,
-        variant: "success",
-      });
-      return true;
     },
     [addToast]
   );

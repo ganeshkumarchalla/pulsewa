@@ -51,7 +51,19 @@ function FrostedDropdown<T extends string | number>({
   compact: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [openUpward, setOpenUpward] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
+
+  const toggleOpen = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && ref.current) {
+        const rect = ref.current.getBoundingClientRect();
+        setOpenUpward(window.innerHeight - rect.bottom < 240);
+      }
+      return next;
+    });
+  };
 
   React.useEffect(() => {
     if (!open) return;
@@ -77,7 +89,7 @@ function FrostedDropdown<T extends string | number>({
         type="button"
         aria-label={ariaLabel}
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggleOpen}
         className={`apple-press inline-flex items-center justify-between gap-1.5 font-mono tabular-nums text-[var(--text-primary)] border border-[var(--border)] bg-white/70 dark:bg-white/[0.06] backdrop-blur-xl hover:bg-white/95 dark:hover:bg-white/[0.1] transition-colors cursor-pointer ${
           compact
             ? "h-7 px-2.5 rounded-lg text-xs min-w-[54px]"
@@ -95,11 +107,13 @@ function FrostedDropdown<T extends string | number>({
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: 4, scale: 0.96 }}
+            initial={{ opacity: 0, y: openUpward ? -4 : 4, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.96 }}
+            exit={{ opacity: 0, y: openUpward ? -4 : 4, scale: 0.96 }}
             transition={{ type: "spring", bounce: 0, duration: 0.2 }}
-            className="absolute left-0 top-full mt-1.5 z-50 min-w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200/80 dark:border-white/[0.14] bg-white/85 dark:bg-[#141417]/85 backdrop-blur-2xl shadow-lg p-1"
+            className={`absolute left-0 z-50 min-w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200/80 dark:border-white/[0.14] bg-white/85 dark:bg-[#141417]/85 backdrop-blur-2xl shadow-lg p-1 ${
+              openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5"
+            }`}
           >
             {options.map((opt) => {
               const selected = opt === value;

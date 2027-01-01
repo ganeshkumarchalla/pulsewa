@@ -42,12 +42,16 @@ export async function GET(request: Request) {
   ]);
 
   if (!dbSession || dbSession.revoked_at) {
+    const cookieStore = await cookies();
+    cookieStore.delete("pulsewa_session");
     return NextResponse.json({ authenticated: false });
   }
 
   // Dissolve session ONLY when no messages were sent from this webapp for 5+ days
   const expiresMs = new Date(dbSession.expires_at).getTime();
   if (!Number.isNaN(expiresMs) && Date.now() > expiresMs) {
+    const cookieStore = await cookies();
+    cookieStore.delete("pulsewa_session");
     await Promise.all([
       softRevokeWaSession(accountId),
       disconnectWorkerSession(accountId),

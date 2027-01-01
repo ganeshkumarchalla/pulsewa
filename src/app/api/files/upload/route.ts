@@ -6,7 +6,7 @@ import {
   getAuthenticatedAccountId,
 } from "@/lib/wa-helpers";
 
-const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_BYTES = 4 * 1024 * 1024; // 4 MB (safely under Vercel's 4.5 MB serverless limit)
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/png",
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
     if (file.size === 0 || file.size > MAX_BYTES) {
       return NextResponse.json(
-        { ok: false, error: "File must be between 1 byte and 10 MB." },
+        { ok: false, error: "File must be between 1 byte and 4 MB." },
         { status: 400 }
       );
     }

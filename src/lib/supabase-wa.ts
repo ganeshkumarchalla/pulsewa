@@ -378,7 +378,8 @@ export async function deleteWaAutomation(
 
 export async function releaseAutomationClaim(
   id: string,
-  previousLastSentAt?: string
+  previousLastSentAt?: string,
+  accountId?: string
 ): Promise<void> {
   if (!isSupabaseConfigured() || !id) return;
   await fetch(
@@ -392,11 +393,15 @@ export async function releaseAutomationClaim(
       }),
     }
   ).catch(() => null);
+  if (accountId) {
+    await invalidateAccountCache(accountId, "automations");
+  }
 }
 
 export async function claimAutomationForToday(
   id: string,
-  istDayStartUtcIso: string
+  istDayStartUtcIso: string,
+  accountId?: string
 ): Promise<boolean> {
   if (!isSupabaseConfigured() || !id) return false;
   const res = await fetch(
@@ -419,7 +424,11 @@ export async function claimAutomationForToday(
   );
   if (!res.ok) return false;
   const updated = (await res.json()) as unknown[];
-  return Array.isArray(updated) && updated.length > 0;
+  const claimed = Array.isArray(updated) && updated.length > 0;
+  if (claimed && accountId) {
+    await invalidateAccountCache(accountId, "automations");
+  }
+  return claimed;
 }
 
 export async function listDueAutomationsWithSessions(): Promise<
@@ -438,6 +447,12 @@ export async function listDueAutomationsWithSessions(): Promise<
   const autoRows = (await autoRes.json()) as AutomationRow[];
   if (!Array.isArray(autoRows) || autoRows.length === 0) return [];
 
+  const uniqueAccountIds = Array.from(new Set(autoRows.map((r) => r.account_id)));
+  const sessionEntries = await Promise.all(
+    uniqueAccountIds.map(async (accountId) => [accountId, await getWaSession(accountId)] as const)
+  );
+  const sessionMap = new Map(sessionEntries);
+
   const results: {
     automation: WhatsAppAutomation;
     phoneNumberId: string;
@@ -445,7 +460,7 @@ export async function listDueAutomationsWithSessions(): Promise<
   }[] = [];
 
   for (const row of autoRows) {
-    const sess = await getWaSession(row.account_id);
+    const sess = sessionMap.get(row.account_id);
     if (!sess || !sess.accessToken || sess.revoked_at) continue;
     const expiresMs = new Date(sess.expires_at).getTime();
     if (!Number.isNaN(expiresMs) && Date.now() > expiresMs) continue;
@@ -480,7 +495,7 @@ export async function listDeliveryLogs(accountId: string): Promise<DeliveryLog[]
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/pulsewa_delivery_logs?account_id=eq.${encodeURIComponent(
       accountId
-    )}&order=sent_at.desc&limit=50`,
+    )}&order=sent_at.desc&limit=200`,
     { headers: getHeaders(), cache: "no-store" }
   );
   if (!res.ok) return [];

@@ -54,8 +54,11 @@ export default function LandingPage() {
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
     setConnecting(true);
-    await connectWhatsApp({ phoneNumber });
-    setConnecting(false);
+    try {
+      await connectWhatsApp({ phoneNumber });
+    } finally {
+      setConnecting(false);
+    }
   };
 
   if (loadingSession || (session?.connected && !needsDeviceLink && !isLinkingHandshake)) {
@@ -192,11 +195,14 @@ export default function LandingPage() {
                               return;
                             }
                             setRequestingCode(true);
-                            await connectWhatsApp({
-                              phoneNumber: session.phoneNumber,
-                              usePairingCode: true,
-                            });
-                            setRequestingCode(false);
+                            try {
+                              await connectWhatsApp({
+                                phoneNumber: session.phoneNumber,
+                                usePairingCode: true,
+                              });
+                            } finally {
+                              setRequestingCode(false);
+                            }
                           }}
                         >
                           <span>Use Phone Code Instead</span>

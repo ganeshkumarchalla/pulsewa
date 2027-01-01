@@ -89,17 +89,20 @@ export default function AutomationsPage() {
                   onClick={async () => {
                     if (sendingId) return;
                     setSendingId(item.id);
-                    await sendNow({
-                      automationId: item.id,
-                      recipientPhone: item.recipientPhone,
-                      recipientName: item.recipientName,
-                      targets: item.targets,
-                      messageText: item.messageText,
-                      attachmentName: item.attachmentName,
-                      attachmentUrl: item.attachmentUrl,
-                      attachmentType: item.attachmentType,
-                    });
-                    setSendingId(null);
+                    try {
+                      await sendNow({
+                        automationId: item.id,
+                        recipientPhone: item.recipientPhone,
+                        recipientName: item.recipientName,
+                        targets: item.targets,
+                        messageText: item.messageText,
+                        attachmentName: item.attachmentName,
+                        attachmentUrl: item.attachmentUrl,
+                        attachmentType: item.attachmentType,
+                      });
+                    } finally {
+                      setSendingId(null);
+                    }
                   }}
                 >
                   <Send className="h-3.5 w-3.5" />

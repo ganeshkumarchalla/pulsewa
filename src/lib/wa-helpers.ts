@@ -196,7 +196,10 @@ export function timingSafeBearerMatch(
 }
 
 export function getIstDateString(date: Date): string {
-  const utcMs = date.getTime() + date.getTimezoneOffset() * 60000;
-  const ist = new Date(utcMs + 5.5 * 3600 * 1000);
-  return ist.toISOString().split("T")[0];
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }

@@ -61,7 +61,7 @@ function isWithinScheduleWindow(
   if (Number.isNaN(hh) || Number.isNaN(mm)) return false;
   const schedMins = hh * 60 + mm;
   const nowMins = nowHour * 60 + nowMinute;
-  const diff = nowMins - schedMins;
+  const diff = (nowMins - schedMins + 1440) % 1440;
   return diff >= 0 && diff < 5;
 }
 
@@ -107,7 +107,11 @@ export async function GET(request: Request) {
       continue;
     }
 
-    const claimed = await claimAutomationForToday(automation.id, istDayStartUtcIso);
+    const claimed = await claimAutomationForToday(
+      automation.id,
+      istDayStartUtcIso,
+      automation.accountId
+    );
     if (!claimed) {
       details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_claimed" });
       continue;
@@ -119,7 +123,11 @@ export async function GET(request: Request) {
       automation.recipientName
     );
     if (effectiveTargets.length === 0) {
-      await releaseAutomationClaim(automation.id, automation.lastSentAt);
+      await releaseAutomationClaim(
+        automation.id,
+        automation.lastSentAt,
+        automation.accountId
+      );
       details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_no_targets" });
       continue;
     }
@@ -152,9 +160,21 @@ export async function GET(request: Request) {
       dispatched += 1;
       await touchWaSessionActivity(automation.accountId);
       details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "dispatched" });
+    } else if (workerRes.timedOut) {
+      // Do NOT release claim on timeout — worker may have already delivered the message
+      details.push({
+        id: automation.id,
+        scheduleTime: automation.scheduleTime,
+        action: "timed_out_claim_kept",
+        error: workerRes.error,
+      });
     } else {
-      // Release claim on failure so the next 30s tick retries cleanly once worker reconnects
-      await releaseAutomationClaim(automation.id, automation.lastSentAt);
+      // Release claim on clear pre-send/non-delivery failure (e.g. 409 reconnecting) so next 30s tick retries
+      await releaseAutomationClaim(
+        automation.id,
+        automation.lastSentAt,
+        automation.accountId
+      );
       details.push({
         id: automation.id,
         scheduleTime: automation.scheduleTime,

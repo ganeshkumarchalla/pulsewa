@@ -43,6 +43,13 @@ function resolveSafeAccountDir(accountId) {
 
 const logger = pino({ level: "warn" });
 const sessions = new Map();
+const startingSessions = new Map();
+
+function asyncHandler(fn) {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
 
 let cachedBaileysVersion = null;
 let cachedVersionAt = 0;
@@ -133,6 +140,27 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     return existing;
   }
 
+  if (!force && startingSessions.has(accountId)) {
+    return startingSessions.get(accountId);
+  }
+
+  const promise = _startBaileysSessionInner(accountId, phoneNumber, options).finally(() => {
+    if (startingSessions.get(accountId) === promise) {
+      startingSessions.delete(accountId);
+    }
+  });
+  startingSessions.set(accountId, promise);
+  return promise;
+}
+
+async function _startBaileysSessionInner(accountId, phoneNumber, options = {}) {
+  const { force = false } = options;
+  const existing = sessions.get(accountId);
+  if (existing?.reconnectTimer) {
+    clearTimeout(existing.reconnectTimer);
+    existing.reconnectTimer = null;
+  }
+
   const dir = resolveSafeAccountDir(accountId);
   if (!dir) {
     throw new Error("Invalid accountId");
@@ -189,6 +217,8 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
     groups: [],
     contactsMap: initialContacts,
     sock: null,
+    reconnectTimer: null,
+    reconnectAttempts: existing?.reconnectAttempts || 0,
   };
   sessions.set(accountId, entry);
 
@@ -380,6 +410,7 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
 
       const wasFirstLink = !isPaired && !entry.sentWelcomeConfirm;
       entry.status = "connected";
+      entry.reconnectAttempts = 0;
       entry.pairingCode = undefined;
       entry.qrDataUrl = undefined;
       const rawName = sock.user?.name || sock.authState?.creds?.me?.name;
@@ -402,21 +433,44 @@ async function startBaileysSession(accountId, phoneNumber, options = {}) {
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         entry.status = "disconnected";
+        if (entry.reconnectTimer) {
+          clearTimeout(entry.reconnectTimer);
+          entry.reconnectTimer = null;
+        }
         fs.rmSync(dir, { recursive: true, force: true });
         sessions.delete(accountId);
+        await syncAuthStatusToSupabase(accountId, entry);
+      } else if (
+        code === DisconnectReason.connectionReplaced ||
+        code === DisconnectReason.badSession ||
+        code === DisconnectReason.multideviceMismatch
+      ) {
+        entry.status = "disconnected";
         await syncAuthStatusToSupabase(accountId, entry);
       } else if (
         code === DisconnectReason.restartRequired ||
         sock.authState.creds.registered ||
         sock.authState.creds.me?.id
       ) {
+        if (entry.reconnectAttempts >= 8) {
+          entry.status = "disconnected";
+          await syncAuthStatusToSupabase(accountId, entry);
+          return;
+        }
+        entry.reconnectAttempts += 1;
         entry.status = "connecting";
         entry.pairingCode = undefined;
         entry.qrDataUrl = undefined;
-        setTimeout(
-          () => startBaileysSession(accountId, phoneNumber, { force: true }),
-          code === DisconnectReason.restartRequired ? 250 : 1500
-        );
+        const delayMs =
+          code === DisconnectReason.restartRequired
+            ? 250
+            : Math.min(30000, 1500 * Math.pow(2, entry.reconnectAttempts - 1));
+        if (entry.reconnectTimer) clearTimeout(entry.reconnectTimer);
+        entry.reconnectTimer = setTimeout(() => {
+          entry.reconnectTimer = null;
+          if (sessions.get(accountId) !== entry) return;
+          startBaileysSession(accountId, phoneNumber, { force: true }).catch(() => null);
+        }, delayMs);
       } else {
         // Keep the last code/QR visible without spamming new codes until user retries
         entry.status = "pairing";
@@ -449,8 +503,7 @@ async function resolveTargetJid(sock, rawJid) {
   }
   const userMatch = /^(\d{8,15})@s\.whatsapp\.net$/.exec(trimmed);
   if (!userMatch) return null;
-  let digits = userMatch[1];
-  if (digits.length === 10) digits = `91${digits}`;
+  const digits = userMatch[1];
   try {
     const check = await sock.onWhatsApp(digits);
     const match = Array.isArray(check) ? check.find((c) => c?.exists && c?.jid) : null;
@@ -552,7 +605,7 @@ function getSortedContacts(entry) {
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
-app.post("/sessions/connect", requireAuth, async (req, res) => {
+app.post("/sessions/connect", requireAuth, asyncHandler(async (req, res) => {
   const { accountId, phoneNumber, usePairingCode } = req.body || {};
   if (!resolveSafeAccountDir(accountId)) {
     return res.status(400).json({ ok: false, error: "Invalid accountId" });
@@ -590,9 +643,9 @@ app.post("/sessions/connect", requireAuth, async (req, res) => {
     groups: entry.groups,
     contacts: getSortedContacts(entry),
   });
-});
+}));
 
-app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
+app.get("/sessions/:accountId/status", requireAuth, asyncHandler(async (req, res) => {
   const { accountId } = req.params;
   const dir = resolveSafeAccountDir(accountId);
   if (!dir) {
@@ -631,9 +684,9 @@ app.get("/sessions/:accountId/status", requireAuth, async (req, res) => {
     groups: entry.groups,
     contacts: getSortedContacts(entry),
   });
-});
+}));
 
-app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
+app.post("/sessions/:accountId/send", requireAuth, asyncHandler(async (req, res) => {
   const { accountId } = req.params;
   const dir = resolveSafeAccountDir(accountId);
   if (!dir) {
@@ -670,17 +723,28 @@ app.post("/sessions/:accountId/send", requireAuth, async (req, res) => {
     attachmentType,
   });
   const anyOk = results.some((r) => r.ok);
+  const allOk = results.length > 0 && results.every((r) => r.ok);
   const firstError = results.find((r) => !r.ok)?.error;
-  res.json({ ok: anyOk, results, ...(firstError && !anyOk ? { error: firstError } : {}) });
-});
+  res.json({
+    ok: anyOk,
+    anyOk,
+    allOk,
+    results,
+    ...(firstError && !allOk ? { error: firstError } : {}),
+  });
+}));
 
-app.post("/sessions/:accountId/disconnect", requireAuth, async (req, res) => {
+app.post("/sessions/:accountId/disconnect", requireAuth, asyncHandler(async (req, res) => {
   const { accountId } = req.params;
   const dir = resolveSafeAccountDir(accountId);
   if (!dir) {
     return res.status(400).json({ ok: false, error: "Invalid accountId" });
   }
   const entry = sessions.get(accountId);
+  if (entry?.reconnectTimer) {
+    clearTimeout(entry.reconnectTimer);
+    entry.reconnectTimer = null;
+  }
   if (entry?.sock) {
     await entry.sock.logout().catch(() => null);
   }
@@ -688,6 +752,15 @@ app.post("/sessions/:accountId/disconnect", requireAuth, async (req, res) => {
   fs.rmSync(dir, { recursive: true, force: true });
   await syncAuthStatusToSupabase(accountId, { status: "disconnected", groups: [] });
   res.json({ ok: true });
+}));
+
+app.use((err, _req, res, _next) => {
+  console.error("Worker route error:", err instanceof Error ? err.message : err);
+  if (res.headersSent) return;
+  res.status(500).json({
+    ok: false,
+    error: err instanceof Error ? err.message : "Internal worker error",
+  });
 });
 
 async function restoreSavedSessionsOnBoot() {

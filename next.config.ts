@@ -1,10 +1,20 @@
 import type { NextConfig } from "next";
 
+const SUPABASE_ORIGIN = (() => {
+  try {
+    return new URL(
+      process.env.SUPABASE_URL || "https://yxelmlwtggjgbvjpkmrx.supabase.co"
+    ).origin;
+  } catch {
+    return "https://yxelmlwtggjgbvjpkmrx.supabase.co";
+  }
+})();
+
 const CSP_HEADER = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://yxelmlwtggjgbvjpkmrx.supabase.co",
+  `img-src 'self' data: ${SUPABASE_ORIGIN}`,
   "font-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",

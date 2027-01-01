@@ -34,8 +34,7 @@ export default function AppShellLayout({
   const needsDeviceLink = Boolean(
     session?.connected &&
       session.workerConfigured &&
-      session.workerStatus !== "connected" &&
-      session.workerStatus !== "connecting"
+      session.workerStatus === "pairing"
   );
 
   React.useEffect(() => {

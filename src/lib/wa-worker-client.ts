@@ -90,6 +90,8 @@ export async function sendViaWorker(input: {
   attachmentType?: "image" | "document";
 }): Promise<{
   ok: boolean;
+  status?: number;
+  timedOut?: boolean;
   results?: { jid: string; ok: boolean; messageId?: string; error?: string }[];
   error?: string;
 }> {
@@ -117,10 +119,16 @@ export async function sendViaWorker(input: {
       results?: { jid: string; ok: boolean; messageId?: string; error?: string }[];
       error?: string;
     };
-    return data;
+    return { ...data, status: res.status };
   } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === "TimeoutError" ||
+        err.name === "AbortError" ||
+        /timeout|aborted/i.test(err.message));
     return {
       ok: false,
+      timedOut: isTimeout,
       error: err instanceof Error ? err.message : "Worker request failed.",
     };
   }
