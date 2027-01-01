@@ -150,6 +150,12 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: false, error: "Missing automation id." }, { status: 400 });
   }
 
-  await deleteWaAutomation(id, accountId);
+  const deleted = await deleteWaAutomation(id, accountId);
+  if (!deleted) {
+    return NextResponse.json(
+      { ok: false, error: "Failed to delete schedule." },
+      { status: 500 }
+    );
+  }
   return NextResponse.json({ ok: true });
 }

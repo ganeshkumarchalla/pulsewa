@@ -52,7 +52,7 @@ function getIstParts(now = new Date()): {
   return { day, hour, minute, dateStr };
 }
 
-function isWithin15MinWindow(
+function isWithinScheduleWindow(
   scheduleHHMM: string,
   nowHour: number,
   nowMinute: number
@@ -62,7 +62,7 @@ function isWithin15MinWindow(
   const schedMins = hh * 60 + mm;
   const nowMins = nowHour * 60 + nowMinute;
   const diff = nowMins - schedMins;
-  return diff >= 0 && diff < 15;
+  return diff >= 0 && diff < 5;
 }
 
 export async function GET(request: Request) {
@@ -81,9 +81,6 @@ export async function GET(request: Request) {
     );
   }
 
-  const { searchParams } = new URL(request.url);
-  const exactWindowOnly = searchParams.get("window") === "15m";
-
   const ist = getIstParts();
   const todayDay = ist.day;
   const todayIstDate = ist.dateStr;
@@ -98,10 +95,7 @@ export async function GET(request: Request) {
       details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_day" });
       continue;
     }
-    if (
-      exactWindowOnly &&
-      !isWithin15MinWindow(automation.scheduleTime, ist.hour, ist.minute)
-    ) {
+    if (!isWithinScheduleWindow(automation.scheduleTime, ist.hour, ist.minute)) {
       details.push({ id: automation.id, scheduleTime: automation.scheduleTime, action: "skipped_window" });
       continue;
     }

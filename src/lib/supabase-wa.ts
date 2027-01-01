@@ -213,20 +213,35 @@ export async function touchWaSessionActivity(accountId: string): Promise<void> {
 
 export async function softRevokeWaSession(accountId: string): Promise<void> {
   if (!isSupabaseConfigured() || !accountId) return;
-  await fetch(
-    `${SUPABASE_URL}/rest/v1/pulsewa_sessions?account_id=eq.${encodeURIComponent(
-      accountId
-    )}`,
-    {
-      method: "PATCH",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        encrypted_access_token: "",
-        revoked_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }),
-    }
-  ).catch(() => null);
+  await Promise.all([
+    fetch(
+      `${SUPABASE_URL}/rest/v1/pulsewa_sessions?account_id=eq.${encodeURIComponent(
+        accountId
+      )}`,
+      {
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({
+          encrypted_access_token: "",
+          revoked_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }),
+      }
+    ).catch(() => null),
+    fetch(
+      `${SUPABASE_URL}/rest/v1/pulsewa_automations?account_id=eq.${encodeURIComponent(
+        accountId
+      )}`,
+      {
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({
+          enabled: false,
+          updated_at: new Date().toISOString(),
+        }),
+      }
+    ).catch(() => null),
+  ]);
   await invalidateAccountCache(accountId);
 }
 
@@ -431,13 +446,14 @@ export async function listDueAutomationsWithSessions(): Promise<
 
   for (const row of autoRows) {
     const sess = await getWaSession(row.account_id);
-    if (sess && sess.accessToken && !sess.revoked_at) {
-      results.push({
-        automation: mapAutomationRow(row),
-        phoneNumberId: sess.phone_number_id,
-        accessToken: sess.accessToken,
-      });
-    }
+    if (!sess || !sess.accessToken || sess.revoked_at) continue;
+    const expiresMs = new Date(sess.expires_at).getTime();
+    if (!Number.isNaN(expiresMs) && Date.now() > expiresMs) continue;
+    results.push({
+      automation: mapAutomationRow(row),
+      phoneNumberId: sess.phone_number_id,
+      accessToken: sess.accessToken,
+    });
   }
   return results;
 }
